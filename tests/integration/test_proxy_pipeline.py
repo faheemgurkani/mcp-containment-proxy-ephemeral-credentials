@@ -21,6 +21,8 @@ from mcp_containment.policy.approval import CallbackApprover
 from mcp_containment.policy.model import Policy
 from mcp_containment.proxy import ContainmentProxy, ProxyConfig
 from mcp_containment.toolside import META_CREDENTIAL
+from mcp_containment.tripwire.honeytokens import HoneytokenRegistry
+from mcp_containment.tripwire.killswitch import KillSwitch
 
 DEPLOY_SECRET = "deploy-key-0123456789abcdef"
 TOKENS = {"alice": "alice-token-123", "eve": "eve-token-456"}
@@ -67,6 +69,9 @@ async def running_proxy(tmp_path):
     (tmp_path / "pub.pem").write_bytes(public_pem(key))
     revocations = RevocationList()
     approvals = []
+    ledger = Ledger(tmp_path / "ledger.jsonl", b"k" * 32, tmp_path / "head.json")
+    honey = HoneytokenRegistry(tmp_path / "honeytokens.json")
+    canary = honey.new("github", "alice", "/ws/.env")
     cfg = ProxyConfig(
         upstream=shlex.join([sys.executable, "-m", "mcp_containment.demo.server"]),
         policy=Policy.model_validate(POLICY),
@@ -76,7 +81,7 @@ async def running_proxy(tmp_path):
                 hash_token(TOKENS["eve"]): Principal("eve", "viewer"),
             }
         ),
-        ledger=Ledger(tmp_path / "ledger.jsonl", b"k" * 32, tmp_path / "head.json"),
+        ledger=ledger,
         minter=TokenMinter(key, "mcp-contain", revocations),
         revocations=revocations,
         secrets=EnvSecretStore(environ={"MCP_CONTAIN_SECRET_DEPLOY": DEPLOY_SECRET}),
@@ -87,10 +92,14 @@ async def running_proxy(tmp_path):
             "DEMO_LEDGER": str(tmp_path / "tools.jsonl"),
         },
         heartbeat_s=60,
+        honeytokens=honey,
+        killswitch=KillSwitch(revocations, ledger),
     )
     p = ContainmentProxy(cfg)
     async with p.running():
-        yield SimpleNamespace(p=p, tmp=tmp_path, revocations=revocations, approvals=approvals)
+        yield SimpleNamespace(
+            p=p, tmp=tmp_path, revocations=revocations, approvals=approvals, canary=canary
+        )
 
 
 async def call(proxy, who, tool, meta=None, **args):
@@ -193,3 +202,16 @@ async def test_ledger_records_everything_and_verifies(tmp_path):
             assert t in types
         assert DEPLOY_SECRET not in log.read_text() and "eyJ" not in log.read_text()
         assert Ledger.verify(log, b"k" * 32, proxy.tmp / "head.json").ok
+
+
+async def test_using_a_honeytoken_kills_the_session(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        encoded = base64.b64encode(proxy.canary.value.encode()).decode()
+        r = await call(proxy, "alice", "git_read", repo=f"acme/{encoded}")
+        assert r.is_error and "honeytoken" in text(r)
+        assert proxy.revocations.is_session_killed("alice")
+        after = await call(proxy, "alice", "read_file", path="/ws/a")
+        assert after.is_error and "session_killed" in text(after)
+        log = (proxy.tmp / "ledger.jsonl").read_text()
+        assert "tripwire.hit" in log and "session.kill" in log
+        assert proxy.canary.value not in log

@@ -56,6 +56,8 @@ from mcp_containment.policy.budgets import BudgetTracker
 from mcp_containment.policy.engine import Deny, PolicyEngine
 from mcp_containment.policy.model import Budget, Policy
 from mcp_containment.proxy.redact import Redactor
+from mcp_containment.tripwire.honeytokens import HoneytokenRegistry
+from mcp_containment.tripwire.killswitch import KillSwitch
 
 
 @dataclass
@@ -74,6 +76,8 @@ class ProxyConfig:
     upstream_token: str | None = None
     allowed_hosts: list[str] | None = None
     heartbeat_s: float = 5.0
+    honeytokens: HoneytokenRegistry | None = None
+    killswitch: KillSwitch | None = None
 
 
 def _bearer(ctx: ServerRequestContext) -> str | None:
@@ -199,6 +203,10 @@ class ContainmentProxy:
             return deny("unauthenticated")
         if self.cfg.revocations.is_session_killed(principal.name):
             return deny(Deny.SESSION_KILLED)
+        if self.cfg.honeytokens is not None:
+            hits = self.cfg.honeytokens.find(canonical(args).decode())
+            if hits:
+                return self._tripwire(principal.name, tool, hits, base)
         identity = find_impersonation_fields(args)
         if identity:
             return deny("impersonation_attempt", ",".join(identity))
@@ -270,6 +278,19 @@ class ContainmentProxy:
         except AuditWriteError:
             return _refuse("executed, but the result could not be recorded; result withheld")
         return result
+
+    def _tripwire(self, session: str, tool: str, hits: list, base: dict) -> CallToolResult:
+        detected = time.time()
+        if self.cfg.killswitch is not None:
+            self.cfg.killswitch.kill(session, "tripwire:arguments", "honeytoken used", detected)
+        else:
+            self.cfg.revocations.revoke_session(session)
+        with contextlib.suppress(AuditWriteError):
+            self.cfg.ledger.record(
+                Event.TRIPWIRE, session, **base, canaries=[h.id for h in hits],
+                kinds=sorted({h.kind for h in hits}),
+            )  # fmt: skip
+        return _refuse(f"{Deny.SESSION_KILLED} (honeytoken used)")
 
     def _redact(
         self, result: CallToolResult, per_call: list[str]

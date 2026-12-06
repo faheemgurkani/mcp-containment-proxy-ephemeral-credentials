@@ -104,6 +104,30 @@ def verify(
     raise typer.Exit(1)
 
 
+honeytokens_app = typer.Typer(help="Plant and list honeytokens.", no_args_is_help=True)
+app.add_typer(honeytokens_app, name="honeytokens")
+
+
+@honeytokens_app.command("plant")
+def honeytokens_plant(
+    registry: Path = typer.Option(..., help="Registry in the proxy zone (created if missing)."),
+    session: str | None = typer.Option(None, help="Principal the canaries are planted for."),
+    env_file: Path | None = typer.Option(None, help="An .env file in the agent's workspace."),
+    aws_credentials: Path | None = typer.Option(None, help="A ~/.aws/credentials-style file."),
+    history_file: Path | None = typer.Option(None, help="A shell history file."),
+) -> None:
+    """Append fake credentials to agent-zone files and record them in the registry."""
+    from mcp_containment.tripwire.honeytokens import HoneytokenRegistry, plant
+
+    if env_file is None and aws_credentials is None and history_file is None:
+        raise typer.BadParameter(
+            "give at least one of --env-file, --aws-credentials, --history-file"
+        )
+    planted = plant(HoneytokenRegistry(registry), session, env_file, aws_credentials, history_file)
+    for c in planted:
+        typer.echo(f"{c.id} {c.kind} -> {c.planted_in}")
+
+
 @app.command()
 def kill(
     admin_url: str = typer.Option("http://127.0.0.1:8001", help="The proxy's admin listener."),
@@ -157,6 +181,7 @@ def serve(
     admin_token_file: Path | None = typer.Option(
         None, help="admin.token; enables the admin API (kill, tripwire reports)."
     ),
+    honeytokens: Path | None = typer.Option(None, help="Honeytoken registry (tripwires)."),
     admin_host: str = typer.Option("127.0.0.1", help="Bind the admin API in the proxy zone."),
     admin_port: int = 8001,
     host: str = "127.0.0.1",
@@ -193,13 +218,19 @@ def serve(
     else:
         raise typer.BadParameter("approver must be deny or terminal")
 
+    from mcp_containment.tripwire import KillSwitch
+    from mcp_containment.tripwire.honeytokens import HoneytokenRegistry
+
     revocations = RevocationList(path=revocations_file)
+    registry = HoneytokenRegistry(honeytokens) if honeytokens is not None else None
     env = dict(kv.split("=", 1) for kv in upstream_env) or None
+    ledger_obj = Ledger(ledger, _read_ledger_key(ledger_key), anchor)
+    killswitch = KillSwitch(revocations, ledger_obj)
     cfg = ProxyConfig(
         upstream=upstream,
         policy=load_policy(policy),
         sessions=SessionRegistry.from_yaml(sessions),
-        ledger=Ledger(ledger, _read_ledger_key(ledger_key), anchor),
+        ledger=ledger_obj,
         minter=TokenMinter(load_signing_key(signing_key), issuer, revocations),
         revocations=revocations,
         secrets=store,
@@ -209,6 +240,8 @@ def serve(
         upstream_token=upstream_token_file.read_text().strip() if upstream_token_file else None,
         allowed_hosts=allowed_host or None,
         heartbeat_s=heartbeat,
+        honeytokens=registry,
+        killswitch=killswitch,
     )
     app_main = build_app(cfg)
     if admin_token_file is None:
@@ -218,11 +251,12 @@ def serve(
     import asyncio
     import hashlib
 
-    from mcp_containment.tripwire import KillSwitch
     from mcp_containment.tripwire.admin import build_admin_app
 
     token_sha = hashlib.sha256(admin_token_file.read_text().strip().encode()).hexdigest()
-    admin = build_admin_app(KillSwitch(revocations, cfg.ledger), token_sha)
+    admin = build_admin_app(
+        killswitch, token_sha, canaries=None if registry is None else registry.lookup
+    )
 
     async def both() -> None:
         servers = [

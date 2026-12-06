@@ -138,3 +138,12 @@ async def test_kill_command_stops_the_session(proxy):
         r = await c.call_tool("git_read", {"repo": "acme/api"})
         assert r.is_error and "session_killed" in r.content[0].text
         assert (await c.list_tools()).tools == []
+
+
+def test_honeytokens_plant_command(tmp_path):
+    env = tmp_path / "ws" / ".env"
+    out = run("honeytokens", "plant", "--registry", str(tmp_path / "h.json"),
+              "--session", "alice", "--env-file", str(env))  # fmt: skip
+    assert out.returncode == 0 and out.stdout.count("->") == 2
+    assert "GITHUB_TOKEN=ghp_" in env.read_text()
+    assert run("honeytokens", "plant", "--registry", str(tmp_path / "h.json")).returncode != 0
