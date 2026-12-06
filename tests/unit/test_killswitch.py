@@ -89,3 +89,35 @@ async def test_tripwire_report_kills_the_planted_session(parts):
         )
         assert r.json()["canary"] is True and rl.is_session_killed("alice")
     assert entries(tmp)[-1]["payload"]["trigger"] == "tripwire:git-forge"
+
+
+async def test_introspection_uses_its_own_read_only_token(parts):
+    _, rl, _, ks, _ = parts
+    service = "service-token-123456"
+    app = build_admin_app(
+        ks,
+        hashlib.sha256(ADMIN.encode()).hexdigest(),
+        revocations=rl,
+        introspect_token_sha256=hashlib.sha256(service.encode()).hexdigest(),
+    )
+    body = {"jti": "j1", "sub": "alice", "iat": 1_800_000_000}
+    async with client(app) as c:
+        assert (await c.post("/introspect", json=body, headers=auth())).status_code == 401
+        r = await c.post("/introspect", json=body, headers=auth(service))
+        assert r.json() == {"revoked": False}
+        # the service token cannot kill
+        assert (await c.post("/kill", json={"all": True}, headers=auth(service))).status_code == 401
+        ks.kill("alice", "operator")
+        assert (await c.post("/introspect", json=body, headers=auth(service))).json() == {
+            "revoked": True
+        }
+        bad = {"jti": "j1", "sub": "alice", "iat": "x"}
+        assert (await c.post("/introspect", json=bad, headers=auth(service))).status_code == 400
+
+
+async def test_introspection_disabled_by_default(parts):
+    _, _, _, ks, _ = parts
+    app = build_admin_app(ks, hashlib.sha256(ADMIN.encode()).hexdigest())
+    async with client(app) as c:
+        r = await c.post("/introspect", json={}, headers=auth())
+        assert r.status_code == 404
