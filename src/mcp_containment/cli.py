@@ -182,6 +182,9 @@ def serve(
         None, help="admin.token; enables the admin API (kill, tripwire reports)."
     ),
     honeytokens: Path | None = typer.Option(None, help="Honeytoken registry (tripwires)."),
+    introspect_token_file: Path | None = typer.Option(
+        None, help="Read-only token services use for POST /introspect on the admin API."
+    ),
     admin_host: str = typer.Option("127.0.0.1", help="Bind the admin API in the proxy zone."),
     admin_port: int = 8001,
     host: str = "127.0.0.1",
@@ -254,8 +257,17 @@ def serve(
     from mcp_containment.tripwire.admin import build_admin_app
 
     token_sha = hashlib.sha256(admin_token_file.read_text().strip().encode()).hexdigest()
+    introspect_sha = (
+        hashlib.sha256(introspect_token_file.read_text().strip().encode()).hexdigest()
+        if introspect_token_file is not None
+        else None
+    )
     admin = build_admin_app(
-        killswitch, token_sha, canaries=None if registry is None else registry.lookup
+        killswitch,
+        token_sha,
+        canaries=None if registry is None else registry.lookup,
+        revocations=revocations,
+        introspect_token_sha256=introspect_sha,
     )
 
     async def both() -> None:

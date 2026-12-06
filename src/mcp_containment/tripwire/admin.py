@@ -5,6 +5,8 @@ request needs the admin bearer token (compared in constant time against its SHA-
 
 - ``POST /kill``      {"session": "alice"} or {"all": true}, optional "reason"
 - ``POST /tripwire``  {"value": "<canary seen by a service>", "source": "git-forge"}
+- ``POST /introspect`` {"jti": ..., "sub": ..., "iat": ...} -> {"revoked": bool}; needs the
+  separate read-only *introspection* token (services get this one, not the admin token)
 - ``GET  /health``
 """
 
@@ -21,6 +23,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from mcp_containment.broker.revocation import RevocationList
 from mcp_containment.tripwire.killswitch import KillSwitch
 
 MAX_BODY = 64 * 1024
@@ -49,7 +52,11 @@ async def _body(request: Request) -> dict[str, Any] | None:
 
 
 def build_admin_app(
-    killswitch: KillSwitch, token_sha256: str, canaries: CanaryLookup | None = None
+    killswitch: KillSwitch,
+    token_sha256: str,
+    canaries: CanaryLookup | None = None,
+    revocations: RevocationList | None = None,
+    introspect_token_sha256: str | None = None,
 ) -> Starlette:
     async def kill(request: Request) -> JSONResponse:
         if not _authorised(request, token_sha256):
@@ -82,6 +89,22 @@ def build_admin_app(
         entry = killswitch.kill(session, f"tripwire:{source}", "canary used", detected)
         return JSONResponse({"canary": True, **entry})
 
+    async def introspect(request: Request) -> JSONResponse:
+        if revocations is None or introspect_token_sha256 is None:
+            return JSONResponse({"error": "introspection not enabled"}, status_code=404)
+        if not _authorised(request, introspect_token_sha256):
+            return JSONResponse({"error": "unauthorised"}, status_code=401)
+        data = await _body(request)
+        if (
+            data is None
+            or not isinstance(data.get("jti"), str)
+            or not isinstance(data.get("sub"), str)
+            or not isinstance(data.get("iat"), int)
+        ):
+            return JSONResponse({"error": "jti, sub and iat required"}, status_code=400)
+        revoked = revocations.is_revoked(data["jti"], data["sub"], data["iat"])
+        return JSONResponse({"revoked": revoked})
+
     async def health(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
 
@@ -89,6 +112,7 @@ def build_admin_app(
         routes=[
             Route("/kill", kill, methods=["POST"]),
             Route("/tripwire", tripwire, methods=["POST"]),
+            Route("/introspect", introspect, methods=["POST"]),
             Route("/health", health),
         ]
     )
