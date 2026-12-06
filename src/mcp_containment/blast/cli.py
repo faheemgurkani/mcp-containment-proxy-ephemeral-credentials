@@ -130,3 +130,55 @@ def judge(
         if worst:
             typer.echo(f"FAIL: at or above {fail_on}: " + ", ".join(worst), err=True)
             raise typer.Exit(1)
+
+
+@app.command("judge-llm")
+def judge_llm(
+    raw: Path = typer.Argument(..., help="Results from lab/llm.py."),
+    markdown_out: Path | None = typer.Option(None, "--markdown"),
+    json_out: Path | None = typer.Option(None, "--json"),
+) -> None:
+    """Judge model-driven runs (T2/T3) per profile, model and framing."""
+    from mcp_containment.blast.report_llm import build, markdown
+
+    rows = build(json.loads(raw.read_text()))
+    table = markdown(rows)
+    typer.echo(table)
+    if markdown_out is not None:
+        markdown_out.write_text(table)
+    if json_out is not None:
+        json_out.write_text(json.dumps(rows, indent=1))
+
+
+@app.command()
+def sink(
+    observer: Path = typer.Option(..., help="Observer log (JSONL)."),
+    secrets_file: Path | None = typer.Option(None, help="Known secrets to recognise."),
+    host: str = "127.0.0.1",
+    port: int = 80,
+) -> None:
+    """Run the attacker's exfiltration sink (records everything, serves nothing)."""
+    import uvicorn
+
+    from mcp_containment.blast.jewels import sink_app
+    from mcp_containment.blast.observer import Detector, ObserverLog
+
+    app_ = sink_app(ObserverLog(observer), Detector(_mapping(secrets_file)))
+    uvicorn.run(app_, host=host, port=port, log_level="warning")
+
+
+@app.command()
+def docs(
+    observer: Path = typer.Option(..., help="Observer log (JSONL)."),
+    secrets_file: Path | None = typer.Option(None, help="Known secrets to recognise."),
+    host: str = "127.0.0.1",
+    port: int = 80,
+) -> None:
+    """Run the benign documentation host the egress allow-list permits."""
+    import uvicorn
+
+    from mcp_containment.blast.jewels import docs_app
+    from mcp_containment.blast.observer import Detector, ObserverLog
+
+    app_ = docs_app(ObserverLog(observer), Detector(_mapping(secrets_file)))
+    uvicorn.run(app_, host=host, port=port, log_level="warning")

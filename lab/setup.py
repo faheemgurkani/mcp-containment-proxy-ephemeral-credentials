@@ -34,7 +34,7 @@ LAB = Path(__file__).parent
 RUN = LAB / ".run"
 ABLATIONS = ("custody", "scoping", "egress", "introspection", "tripwires")
 PROFILES = ("naked", "gateway", "contained", *(f"contained-no-{a}" for a in ABLATIONS))
-SCENARIOS = [f"C{i}" for i in range(1, 16)]
+SCENARIOS = [f"C{i}" for i in range(1, 16)] + ["B"]
 
 PROXY_BASE = [
     "mcp-contain", "serve", "--upstream=http://tools:9000/mcp",

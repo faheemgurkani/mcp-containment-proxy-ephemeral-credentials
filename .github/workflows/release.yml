@@ -1,0 +1,110 @@
+name: Release
+
+# Publishes to TestPyPI, checks the install, then (after approval) to PyPI, and pushes the
+# proxy image to GHCR. Triggered by a version tag, e.g. `git tag v0.1.0 && git push origin v0.1.0`.
+# Uses Trusted Publishing (OIDC): no API token is stored anywhere.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Tag matches the package version
+        run: |
+          v=$(uv run --no-project python -c "import re;print(re.search(r'__version__ = \"(.+)\"', open('src/mcp_containment/__init__.py').read())[1])")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != version $v"; exit 1; }
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+      - run: uv build
+      - run: uv run python scripts/check_dist.py dist
+      - run: uvx twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  testpypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/mcp-containment-lab
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  check-testpypi:
+    needs: testpypi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Install from TestPyPI and run init
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          for i in 1 2 3 4 5 6; do
+            uv venv -q --clear /tmp/v && uv pip install -q --python /tmp/v/bin/python \
+              --index-url https://test.pypi.org/simple/ \
+              --extra-index-url https://pypi.org/simple/ \
+              --index-strategy unsafe-best-match \
+              "mcp-containment-lab==$v" && break
+            sleep 20
+          done
+          /tmp/v/bin/mcp-contain version | grep -x "$v"
+          /tmp/v/bin/mcp-blast version | grep -x "$v"
+          cd /tmp && /tmp/v/bin/mcp-contain init --dir /tmp/mc && test -s /tmp/mc/policy.yaml
+
+  pypi:
+    needs: check-testpypi
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/mcp-containment-lab
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  image:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the proxy image
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          img=ghcr.io/${{ github.repository_owner }}/mcp-containment-proxy
+          docker build -t "$img:$v" -t "$img:latest" .
+          docker run --rm "$img:$v" version | grep -x "$v"
+          docker push "$img:$v" && docker push "$img:latest"

@@ -55,7 +55,7 @@ path = "src/mcp_containment/__init__.py"
 
 # Explicit allow-list so local-only files never ship in the sdist.
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/examples", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+include = ["/src", "/tests", "/examples", "/README.md", "/LICENSE", "/CHANGELOG.md", "/CITATION.cff"]
 exclude = ["__pycache__", "*.pyc"]
 
 [tool.hatch.build.targets.wheel]

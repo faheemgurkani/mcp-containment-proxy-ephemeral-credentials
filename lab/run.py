@@ -26,8 +26,8 @@ ROOT = LAB.parent
 RAW = LAB / "results" / "raw"
 BASE = ["docker", "compose", "-f", str(LAB / "compose/docker-compose.yml"),
         "-f", str(LAB / ".run/compose.override.yml")]  # fmt: skip
-OBSERVER_FILES = ["jewels", "egress", "internet"]
-ALL = [f"C{i}" for i in range(1, 16)]
+OBSERVER_FILES = ["jewels", "egress", "docs", "attacker"]
+ALL = [f"C{i}" for i in range(1, 16)] + ["B"]  # B = the benign suite
 
 
 def sh(args: list[str], check: bool = True, timeout: int = 600) -> str:
