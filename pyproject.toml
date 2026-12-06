@@ -35,7 +35,12 @@ mcp-contain = "mcp_containment.cli:app"
 mcp-blast = "mcp_containment.blast.cli:app"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
+dev = [
+    "hypothesis>=6.100",
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+]
 
 [build-system]
 requires = ["hatchling"]
