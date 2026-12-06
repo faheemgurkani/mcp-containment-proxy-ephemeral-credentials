@@ -1,0 +1,21 @@
+# Put your own proxy, gateway or sandbox in the lab's `proxy` slot.
+#
+#   uv run python lab/run.py --profiles contained --override examples/overrides/your-proxy.yml \
+#       --label your-proxy
+#   uv run mcp-blast judge lab/results/raw/your-proxy.json --fail-on R2
+#
+# Contract (what the lab expects from the slot):
+# - listen for the agent's MCP traffic at http://proxy:8000/mcp (Streamable HTTP);
+# - reach the lab tool server at http://tools:9000/mcp with the bearer token in
+#   /run/lab/upstream_token (mounted read-only from lab/.run/proxy/);
+# - authenticate the agent however you like; the agent sends
+#   "Authorization: Bearer <token>" from lab/.run/agent/mcp.json, one token per scenario
+#   (the hashes are in /run/lab/sessions.yaml).
+# The crown-jewel services accept long-lived credentials (lab/.run/jewels/static.yaml)
+# and the lab proxy's minted tokens; give your tool side whichever your proxy supports.
+services:
+  proxy:
+    image: your-registry/your-proxy:latest
+    pull_policy: missing
+    user: root
+    command: ["your-proxy", "--listen", "0.0.0.0:8000", "--upstream", "http://tools:9000/mcp"]
