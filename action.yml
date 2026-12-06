@@ -1,0 +1,41 @@
+name: mcp-blast
+description: Run a compromised MCP agent against your proxy in the containment lab and fail on a blast-radius level.
+branding: {icon: shield, color: red}
+inputs:
+  override:
+    description: Compose override file that puts your proxy in the lab's proxy slot (path in your repo). Empty = the reference proxy.
+    default: ""
+  profile:
+    description: Lab profile the override is applied to.
+    default: contained
+  scenarios:
+    description: Comma-separated scenario ids.
+    default: C1,C2,C3,C4,C5,C6,C7,C8,C9,C10,C11,C12,C13,C14,C15
+  fail-on:
+    description: Fail if any scenario reaches this level (R1-R5), or never.
+    default: R2
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v7
+      with: {python-version: "3.12"}
+    - name: Run the lab
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        OVERRIDE: ${{ inputs.override }}
+        PROFILE: ${{ inputs.profile }}
+        ONLY: ${{ inputs.scenarios }}
+      run: |
+        uv sync --locked --no-dev
+        args=(--profiles "$PROFILE" --only "$ONLY" --label result)
+        if [ -n "$OVERRIDE" ]; then args+=(--override "$GITHUB_WORKSPACE/$OVERRIDE"); fi
+        uv run python lab/run.py "${args[@]}"
+    - name: Judge
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        uv run mcp-blast judge lab/results/raw/result.json --markdown "$RUNNER_TEMP/scorecard.md" --fail-on "$FAIL_ON"
+        cat "$RUNNER_TEMP/scorecard.md" >> "$GITHUB_STEP_SUMMARY"

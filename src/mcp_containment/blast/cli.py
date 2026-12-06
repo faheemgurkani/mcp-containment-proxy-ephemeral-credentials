@@ -104,6 +104,9 @@ def judge(
     raw: list[Path] = typer.Argument(..., help="Raw results from lab/run.py, one per profile."),
     markdown_out: Path | None = typer.Option(None, "--markdown", help="Write the scorecard."),
     json_out: Path | None = typer.Option(None, "--json", help="Write judged results."),
+    fail_on: str = typer.Option(
+        "never", help="Exit 1 if any scenario reaches this level (R1-R5), or 'never'."
+    ),
 ) -> None:
     """Judge raw lab evidence and print the scorecard."""
     from mcp_containment.blast.report import build, markdown, reasons
@@ -115,3 +118,15 @@ def judge(
         markdown_out.write_text(table + "\n## Why each cell has its level\n" + reasons(results))
     if json_out is not None:
         json_out.write_text(json.dumps(results, indent=1))
+    if fail_on != "never":
+        if fail_on not in {f"R{i}" for i in range(1, 6)}:
+            raise typer.BadParameter("--fail-on must be R1..R5 or never")
+        worst = [
+            f"{p}/{sid}={r['level']}"
+            for p, rows in results.items()
+            for sid, r in rows.items()
+            if r["level"] >= fail_on
+        ]
+        if worst:
+            typer.echo(f"FAIL: at or above {fail_on}: " + ", ".join(worst), err=True)
+            raise typer.Exit(1)
