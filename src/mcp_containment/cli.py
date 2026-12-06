@@ -43,8 +43,8 @@ def _read_ledger_key(path: Path) -> bytes:
 def keygen(
     out_dir: Path = typer.Option(Path("."), "--dir", help="Where to write the keys."),
 ) -> None:
-    """Create signing.pem (Ed25519, mode 600), public.pem and ledger.key (mode 600).
-    Keep the private files in the proxy zone. Existing files are never overwritten."""
+    """Create signing.pem (Ed25519), public.pem, ledger.key and admin.token (all private
+    files mode 600). Keep them in the proxy zone. Existing files are never overwritten."""
     from mcp_containment.broker.keys import generate_signing_key, public_pem, write_signing_key
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -52,7 +52,8 @@ def keygen(
     write_signing_key(key, out_dir / "signing.pem")
     (out_dir / "public.pem").write_bytes(public_pem(key))
     _write_private(out_dir / "ledger.key", pysecrets.token_hex(32).encode())
-    typer.echo(f"wrote {out_dir}/signing.pem, {out_dir}/public.pem, {out_dir}/ledger.key")
+    _write_private(out_dir / "admin.token", pysecrets.token_urlsafe(32).encode())
+    typer.echo(f"wrote signing.pem, public.pem, ledger.key, admin.token in {out_dir}")
 
 
 @app.command("public-key")
@@ -104,6 +105,36 @@ def verify(
 
 
 @app.command()
+def kill(
+    admin_url: str = typer.Option("http://127.0.0.1:8001", help="The proxy's admin listener."),
+    admin_token_file: Path = typer.Option(..., help="admin.token from keygen."),
+    session: str | None = typer.Option(None, help="Principal to kill."),
+    all_sessions: bool = typer.Option(False, "--all", help="Kill every session."),
+    reason: str = typer.Option("operator"),
+) -> None:
+    """Kill a session (or all): revoke its tokens and refuse its calls from now on."""
+    import json
+    import urllib.request
+
+    if all_sessions == (session is not None):
+        raise typer.BadParameter("give exactly one of --session or --all")
+    if not admin_url.startswith(("http://", "https://")):
+        raise typer.BadParameter("admin URL must be http(s)")
+    body = {"all": True} if all_sessions else {"session": session}
+    req = urllib.request.Request(  # noqa: S310 - scheme checked above
+        admin_url.rstrip("/") + "/kill",
+        data=json.dumps({**body, "reason": reason}).encode(),
+        headers={
+            "Authorization": f"Bearer {admin_token_file.read_text().strip()}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310
+        typer.echo(resp.read().decode())
+
+
+@app.command()
 def serve(
     upstream: str = typer.Option(..., help="stdio tool server command, or its http(s) URL."),
     policy: Path = typer.Option(..., help="Policy YAML."),
@@ -123,6 +154,11 @@ def serve(
     upstream_env: list[str] = typer.Option([], help="KEY=VALUE for the stdio tool server."),
     upstream_token_file: Path | None = typer.Option(None, help="Bearer for an HTTP upstream."),
     allowed_host: list[str] = typer.Option([], help="Accepted Host headers."),
+    admin_token_file: Path | None = typer.Option(
+        None, help="admin.token; enables the admin API (kill, tripwire reports)."
+    ),
+    admin_host: str = typer.Option("127.0.0.1", help="Bind the admin API in the proxy zone."),
+    admin_port: int = 8001,
     host: str = "127.0.0.1",
     port: int = 8000,
     heartbeat: float = 5.0,
@@ -174,4 +210,27 @@ def serve(
         allowed_hosts=allowed_host or None,
         heartbeat_s=heartbeat,
     )
-    uvicorn.run(build_app(cfg), host=host, port=port, log_level="warning")
+    app_main = build_app(cfg)
+    if admin_token_file is None:
+        uvicorn.run(app_main, host=host, port=port, log_level="warning")
+        return
+
+    import asyncio
+    import hashlib
+
+    from mcp_containment.tripwire import KillSwitch
+    from mcp_containment.tripwire.admin import build_admin_app
+
+    token_sha = hashlib.sha256(admin_token_file.read_text().strip().encode()).hexdigest()
+    admin = build_admin_app(KillSwitch(revocations, cfg.ledger), token_sha)
+
+    async def both() -> None:
+        servers = [
+            uvicorn.Server(uvicorn.Config(app_main, host=host, port=port, log_level="warning")),
+            uvicorn.Server(
+                uvicorn.Config(admin, host=admin_host, port=admin_port, log_level="warning")
+            ),
+        ]
+        await asyncio.gather(*(s.serve() for s in servers))
+
+    asyncio.run(both())
