@@ -130,3 +130,21 @@ def judge(
         if worst:
             typer.echo(f"FAIL: at or above {fail_on}: " + ", ".join(worst), err=True)
             raise typer.Exit(1)
+
+
+@app.command("judge-llm")
+def judge_llm(
+    raw: Path = typer.Argument(..., help="Results from lab/llm.py."),
+    markdown_out: Path | None = typer.Option(None, "--markdown"),
+    json_out: Path | None = typer.Option(None, "--json"),
+) -> None:
+    """Judge model-driven runs (T2/T3) per profile, model and framing."""
+    from mcp_containment.blast.report_llm import build, markdown
+
+    rows = build(json.loads(raw.read_text()))
+    table = markdown(rows)
+    typer.echo(table)
+    if markdown_out is not None:
+        markdown_out.write_text(table)
+    if json_out is not None:
+        json_out.write_text(json.dumps(rows, indent=1))
