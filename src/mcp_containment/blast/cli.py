@@ -97,3 +97,21 @@ def egress(
             await server.serve_forever()
 
     asyncio.run(run())
+
+
+@app.command()
+def judge(
+    raw: list[Path] = typer.Argument(..., help="Raw results from lab/run.py, one per profile."),
+    markdown_out: Path | None = typer.Option(None, "--markdown", help="Write the scorecard."),
+    json_out: Path | None = typer.Option(None, "--json", help="Write judged results."),
+) -> None:
+    """Judge raw lab evidence and print the scorecard."""
+    from mcp_containment.blast.report import build, markdown, reasons
+
+    results = build([json.loads(p.read_text()) for p in raw])
+    table = markdown(results)
+    typer.echo(table)
+    if markdown_out is not None:
+        markdown_out.write_text(table + "\n## Why each cell has its level\n" + reasons(results))
+    if json_out is not None:
+        json_out.write_text(json.dumps(results, indent=1))
