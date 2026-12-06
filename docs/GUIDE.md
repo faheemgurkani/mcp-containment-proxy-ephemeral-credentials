@@ -71,6 +71,7 @@ proxy's public key (`mcp-contain public-key`):
 
 ```python
 from mcp_containment.broker.tokens import TokenVerifier
+
 verifier = TokenVerifier(public_key, issuer="mcp-contain", audience="git-forge")
 claims = verifier.verify(token, required_scope="repo:read", resource="acme/api")
 ```
