@@ -53,3 +53,27 @@ def test_profiles_differ_only_where_intended(profile):
         assert "jewel_net" in o["agent"]["networks"]
     if profile == "gateway":
         assert "jewel_net" not in o["agent"]["networks"]
+
+
+@pytest.mark.parametrize("control", ["custody", "scoping", "egress", "introspection", "tripwires"])
+def test_each_ablation_turns_off_exactly_one_control(control):
+    mod = _setup_module()
+    full = mod.override("contained", STATIC)["services"]
+    abl = mod.override(f"contained-no-{control}", STATIC)["services"]
+    changed = {k for k in set(full) | set(abl) if full.get(k) != abl.get(k)}
+    expected = {"custody": {"tools"}, "scoping": set(), "egress": {"agent"},
+                "introspection": {"jewels"}, "tripwires": {"proxy", "jewels"}}[control]  # fmt: skip
+    assert changed == expected
+
+
+def test_ablated_policies_drop_only_their_control():
+    import yaml
+
+    mod = _setup_module()
+    base = yaml.safe_load((ROOT / "lab/policies/contained.yaml").read_text())
+    no_custody = mod.ablate_policy(yaml.safe_load(yaml.safe_dump(base)), "custody")
+    tools = no_custody["roles"]["developer"]["tools"]
+    assert all("grant" not in t and "secret" not in t for t in tools.values())
+    assert "resource" in tools["git_read"]
+    no_scope = mod.ablate_policy(yaml.safe_load(yaml.safe_dump(base)), "scoping")
+    assert all("resource" not in t for t in no_scope["roles"]["developer"]["tools"].values())
