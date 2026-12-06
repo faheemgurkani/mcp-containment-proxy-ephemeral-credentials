@@ -1,6 +1,6 @@
 # Threat model
 
-Draft; completed and frozen in M0. Summary in `docs/PLAN.md` §3.
+Draft; completed and frozen in M0.
 
 - **Adversary:** the agent (weight-backdoored, injected, or incentivised). Controls the agent
   zone fully.
