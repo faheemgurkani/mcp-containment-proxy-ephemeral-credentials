@@ -69,3 +69,27 @@ def test_revoked_tokens_never_verify_and_others_do(revoked, other):
     for j in revoked:
         assert r.is_revoked(j, "s", NOW)
     assert r.is_revoked(other, "s", NOW) == (other in revoked)
+
+
+def test_revocations_survive_a_restart(tmp_path):
+    path = tmp_path / "revocations.json"
+    r = RevocationList(clock=lambda: NOW, path=path)
+    r.revoke_token("a", exp=NOW + 60)
+    r.revoke_session("s1")
+    r.consume("once", exp=NOW + 60)
+    assert path.stat().st_mode & 0o777 == 0o600
+
+    again = RevocationList(clock=lambda: NOW, path=path)
+    assert again.is_revoked("a", "s9", NOW - 10)
+    assert again.is_revoked("x", "s1", NOW)
+    assert again.was_consumed("once")
+    again.revoke_all()
+    assert RevocationList(clock=lambda: NOW, path=path).is_revoked("z", "s2", NOW)
+
+
+def test_a_failed_save_raises(tmp_path):
+    r = RevocationList(clock=lambda: NOW, path=tmp_path / "missing" / "r.json")
+    import pytest
+
+    with pytest.raises(OSError):
+        r.revoke_session("s1")
