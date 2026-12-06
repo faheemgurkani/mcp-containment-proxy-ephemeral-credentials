@@ -112,6 +112,9 @@ def serve(
     ledger_key: Path = typer.Option(..., help="ledger.key from keygen."),
     ledger: Path = typer.Option(Path("ledger.jsonl")),
     anchor: Path | None = typer.Option(None, help="Head anchor, outside the agent's reach."),
+    revocations_file: Path | None = typer.Option(
+        None, "--revocations", help="Persist revocations and kills here (survive restarts)."
+    ),
     secrets_file: Path | None = typer.Option(None, help="YAML/JSON secrets, mode 600."),
     secrets_env: bool = typer.Option(False, help="Also read MCP_CONTAIN_SECRET_* variables."),
     issuer: str = typer.Option("mcp-contain", help="iss claim of minted tokens."),
@@ -154,7 +157,7 @@ def serve(
     else:
         raise typer.BadParameter("approver must be deny or terminal")
 
-    revocations = RevocationList()
+    revocations = RevocationList(path=revocations_file)
     env = dict(kv.split("=", 1) for kv in upstream_env) or None
     cfg = ProxyConfig(
         upstream=upstream,
