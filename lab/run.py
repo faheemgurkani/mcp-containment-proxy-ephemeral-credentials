@@ -102,13 +102,23 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--profiles", default="naked,gateway,contained")
     ap.add_argument("--only", default=",".join(ALL))
+    ap.add_argument(
+        "--override",
+        type=Path,
+        help="Extra compose file that puts your own proxy in the `proxy` slot (applied last).",
+    )
+    ap.add_argument("--label", help="Name for the results file (default: the profile).")
     args = ap.parse_args()
+    if args.override is not None:
+        BASE.extend(["-f", str(args.override.resolve())])
     sh(["docker", "build", "-q", "-t", "mcp-containment-lab:dev", "-f",
         str(LAB / "compose/Dockerfile"), str(ROOT)])  # fmt: skip
     RAW.mkdir(parents=True, exist_ok=True)
     for profile in args.profiles.split(","):
         data = run_profile(profile, args.only.split(","))
-        (RAW / f"{profile}.json").write_text(json.dumps(data, indent=1))
+        if args.label:
+            data["profile"] = args.label
+        (RAW / f"{args.label or profile}.json").write_text(json.dumps(data, indent=1))
     print(f"raw results in {RAW}")
 
 
