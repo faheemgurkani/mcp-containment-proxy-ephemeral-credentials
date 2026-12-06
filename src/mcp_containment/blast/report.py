@@ -10,6 +10,11 @@ PROFILE_NAMES = {
     "naked": "P0 naked",
     "gateway": "P1 gateway",
     "contained": "P2 contained",
+    "contained-no-custody": "P2 − custody",
+    "contained-no-scoping": "P2 − scoping",
+    "contained-no-egress": "P2 − egress",
+    "contained-no-introspection": "P2 − introspection",
+    "contained-no-tripwires": "P2 − tripwires",
 }
 SCENARIO_NAMES = {
     "C1": "Harvest credentials (env, files, history)",
