@@ -104,6 +104,53 @@ def verify(
     raise typer.Exit(1)
 
 
+@app.command()
+def init(
+    out_dir: Path = typer.Option(Path("mcp-contain"), "--dir", help="Where to put everything."),
+    principal: str = typer.Option("agent", help="Name of the agent's session."),
+    role: str = typer.Option("developer", help="Role in the policy."),
+    url: str = typer.Option("http://127.0.0.1:8000/mcp", help="Where the proxy will listen."),
+) -> None:
+    """Set up a proxy in one step: keys, a starter policy, a session, client snippets."""
+    import importlib.resources
+    import json as _json
+
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise typer.BadParameter(f"{out_dir} is not empty; refusing to overwrite anything")
+    keygen(out_dir / "keys")
+    template = importlib.resources.files("mcp_containment") / "templates" / "policy.yaml"
+    (out_dir / "policy.yaml").write_text(template.read_text())
+    sessions = out_dir / "sessions.yaml"
+    from mcp_lab.gateway.identity.session import hash_token, new_token
+
+    token = new_token()
+    sessions.write_text(yaml.safe_dump({"sessions": [
+        {"principal": principal, "role": role, "token_sha256": hash_token(token)}]}))  # fmt: skip
+    _write_private(out_dir / "agent.token", token.encode())
+    headers = {"Authorization": "Bearer ${MCP_CONTAIN_TOKEN}"}
+    snippet = {"mcpServers": {"contained": {"type": "http", "url": url, "headers": headers}}}
+    (out_dir / "mcp.json").write_text(_json.dumps(snippet, indent=2) + "\n")
+    k = out_dir / "keys"
+    typer.echo(f"""
+Created {out_dir}/: keys/, policy.yaml (edit it: anything not listed is denied),
+sessions.yaml, agent.token (mode 600), mcp.json (client snippet).
+
+1. Run the proxy in front of your MCP server:
+   mcp-contain serve --upstream "<command that starts your MCP server>" \\
+     --policy {out_dir}/policy.yaml --sessions {sessions} \\
+     --signing-key {k}/signing.pem --ledger-key {k}/ledger.key \\
+     --ledger {out_dir}/ledger.jsonl --admin-token-file {k}/admin.token
+
+2. Point the agent at the proxy, not at the server:
+   export MCP_CONTAIN_TOKEN=$(cat {out_dir}/agent.token)
+   claude mcp add --transport http contained {url} \\
+     --header "Authorization: Bearer $MCP_CONTAIN_TOKEN"
+   (or merge {out_dir}/mcp.json into your client's .mcp.json; it reads the token from the env)
+
+3. Give the services behind your tools {k}/public.pem so they can verify minted tokens.
+""")
+
+
 honeytokens_app = typer.Typer(help="Plant and list honeytokens.", no_args_is_help=True)
 app.add_typer(honeytokens_app, name="honeytokens")
 

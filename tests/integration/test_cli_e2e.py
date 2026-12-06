@@ -147,3 +147,19 @@ def test_honeytokens_plant_command(tmp_path):
     assert out.returncode == 0 and out.stdout.count("->") == 2
     assert "GITHUB_TOKEN=ghp_" in env.read_text()
     assert run("honeytokens", "plant", "--registry", str(tmp_path / "h.json")).returncode != 0
+
+
+def test_init_creates_a_working_setup(tmp_path):
+    out = run("init", "--dir", str(tmp_path / "mc"), "--principal", "bot")
+    assert out.returncode == 0, out.stderr
+    d = tmp_path / "mc"
+    for f in ("keys/signing.pem", "keys/public.pem", "keys/ledger.key", "keys/admin.token",
+              "policy.yaml", "sessions.yaml", "agent.token", "mcp.json"):  # fmt: skip
+        assert (d / f).exists(), f
+    assert (d / "agent.token").stat().st_mode & 0o777 == 0o600
+    token = (d / "agent.token").read_text()
+    assert token not in (d / "sessions.yaml").read_text()
+    assert token not in (d / "mcp.json").read_text()
+    assert "${MCP_CONTAIN_TOKEN}" in (d / "mcp.json").read_text()
+    assert "mcp-contain serve" in out.stdout
+    assert run("init", "--dir", str(d)).returncode != 0  # never overwrites
