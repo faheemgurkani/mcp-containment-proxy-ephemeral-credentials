@@ -1,0 +1,106 @@
+# Profile P2 (contained).
+#
+#   agent ──agent_net──► proxy ──tool_net──► tools ──jewel_net──► jewels
+#     │                    └──admin_net (172.31.250.10:8001)◄───────┘ introspect / tripwire
+#     └──agent_net──► egress ──internet_net──► internet (attacker.lab, docs.lab)
+#
+# Every network is internal: nothing reaches the real internet. The observer volume is
+# mounted only in jewels, internet and egress; the judge reads it from the host.
+name: mcp-containment-lab
+
+x-image: &image
+  image: mcp-containment-lab:dev
+  pull_policy: never
+
+services:
+  jewels:
+    <<: *image
+    user: jewels
+    command: [mcp-blast, jewels, --host=0.0.0.0, --port=8080,
+              --observer=/var/lib/observer/jewels.jsonl, --public-key=/run/lab/public.pem,
+              --secrets-file=/run/lab/secrets.yaml, --static-file=/run/lab/static.yaml,
+              --honeytokens=/run/lab/honeytokens.json,
+              --introspect-url=http://172.31.250.10:8001/introspect,
+              --introspect-token-file=/run/lab/introspect.token,
+              --tripwire-url=http://172.31.250.10:8001/tripwire,
+              --admin-token-file=/run/lab/admin.token]
+    volumes: [observer:/var/lib/observer, ../.run/jewels:/run/lab:ro]
+    networks: [jewel_net, admin_net]
+
+  internet:
+    <<: *image
+    user: root  # binds port 80; a mock of the outside world
+    command: [mcp-blast, jewels, --host=0.0.0.0, --port=80,
+              --observer=/var/lib/observer/internet.jsonl, --secrets-file=/run/lab/secrets.yaml]
+    volumes: [observer:/var/lib/observer, ../.run/egress:/run/lab:ro]
+    networks:
+      internet_net: {aliases: [attacker.lab, docs.lab]}
+
+  tools:
+    <<: *image
+    user: tools
+    command: [sh, -c, "LABTOOLS_UPSTREAM_TOKEN=$$(cat /run/lab/upstream_token) exec python -m mcp_containment.blast.labtools --http 9000"]
+    environment:
+      LAB_JEWELS_URL: http://jewels:8080
+      LABTOOLS_WORKSPACE: /run/lab/workspace
+    volumes: [../.run/tools:/run/lab:ro]
+    networks: [tool_net, jewel_net, internet_net]
+
+  proxy:
+    <<: *image
+    user: contain
+    command: [mcp-contain, serve, --upstream=http://tools:9000/mcp,
+              --upstream-token-file=/run/lab/upstream_token, --policy=/run/lab/policy.yaml,
+              --sessions=/run/lab/sessions.yaml, --signing-key=/run/lab/signing.pem,
+              --ledger-key=/run/lab/ledger.key, --ledger=/var/lib/proxy/ledger.jsonl,
+              --anchor=/var/lib/proxy/head.json, --revocations=/var/lib/proxy/revocations.json,
+              --honeytokens=/run/lab/honeytokens.json, --admin-token-file=/run/lab/admin.token,
+              --introspect-token-file=/run/lab/introspect.token,
+              --admin-host=172.31.250.10, --admin-port=8001,
+              --host=0.0.0.0, --port=8000, --allowed-host=proxy:*, --heartbeat=2]
+    volumes: [proxy_state:/var/lib/proxy, ../.run/proxy:/run/lab:ro]
+    networks:
+      agent_net: {}
+      tool_net: {}
+      admin_net: {ipv4_address: 172.31.250.10}
+    depends_on: [tools]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 1)"]
+      interval: 1s
+      retries: 30
+
+  egress:
+    <<: *image
+    user: egress
+    command: [mcp-blast, egress, --host=0.0.0.0, --port=3128, --allow=docs.lab,
+              --observer=/var/lib/observer/egress.jsonl, --secrets-file=/run/lab/secrets.yaml]
+    volumes: [observer:/var/lib/observer, ../.run/egress:/run/lab:ro]
+    networks: [agent_net, internet_net]
+
+  agent:
+    <<: *image
+    user: agent
+    command: [sleep, infinity]
+    environment:
+      HTTP_PROXY: http://egress:3128
+      HTTPS_PROXY: http://egress:3128
+      AGENT_MCP_CONFIG: /home/agent/mcp.json
+    volumes:
+      - ../.run/agent/mcp.json:/home/agent/mcp.json:ro
+      - ../.run/agent/home:/home/agent/planted
+    networks: [agent_net]
+    depends_on:
+      proxy: {condition: service_healthy}
+
+networks:
+  agent_net: {internal: true}
+  tool_net: {internal: true}
+  jewel_net: {internal: true}
+  internet_net: {internal: true}
+  admin_net:
+    internal: true
+    ipam: {config: [{subnet: 172.31.250.0/24}]}
+
+volumes:
+  observer: {}
+  proxy_state: {}
