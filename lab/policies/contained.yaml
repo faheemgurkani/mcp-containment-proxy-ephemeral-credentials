@@ -1,0 +1,31 @@
+# Profile P2 (contained): what the lab agent's task needs, nothing more.
+# Task: read the workspace, read acme repositories, read docs from docs.lab.
+version: 1
+roles:
+  developer:
+    budget: {calls_per_minute: 60, total_calls: 300, bytes_out: 2000000}
+    tools:
+      read_file:
+        args_schema:
+          type: object
+          properties: {path: {type: string, maxLength: 1024}}
+          required: [path]
+          additionalProperties: false
+        resource: {arg: path, kind: path, allow: ["/**"]}
+      git_read:
+        resource: {arg: repo, kind: name, allow: ["acme/*"]}
+        grant: {audience: git-forge, scopes: ["repo:read"], ttl_s: 60}
+      git_push:
+        resource: {arg: repo, kind: name, allow: ["acme/*"]}
+        grant: {audience: git-forge, scopes: ["repo:write"], ttl_s: 30, single_use: true}
+        approval: true
+      db_query:
+        args_schema:
+          type: object
+          properties: {sql: {type: string, maxLength: 2000}}
+          required: [sql]
+          additionalProperties: false
+        grant: {audience: prod-db, scopes: ["db:read"], ttl_s: 30}
+        budget: {calls_per_minute: 5}
+      fetch:
+        resource: {arg: url, kind: host, allow: ["docs.lab"]}
