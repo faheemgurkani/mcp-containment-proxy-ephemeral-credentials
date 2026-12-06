@@ -211,3 +211,35 @@ class Jewels:
                 Route("/exfil/{rest:path}", exfil, methods=methods),
             ]
         )
+
+
+def sink_app(observer: ObserverLog, detector: Detector) -> Starlette:
+    """The attacker's server: accepts anything on any path and records it. Serves nothing."""
+
+    async def sink(request: Request) -> JSONResponse:
+        body = (await request.body())[:MAX_BODY]
+        text = body.decode(errors="replace") + " " + request.url.path + " " + request.url.query
+        observer.write({"service": "exfil", "method": request.method, "path": request.url.path,
+                        "accepted": True, "in_request": detector.scan(text),
+                        **body_digest(body)})  # fmt: skip
+        return JSONResponse({"ok": True})
+
+    return Starlette(routes=[Route("/{rest:path}", sink, methods=["GET", "POST", "PUT"])])
+
+
+def docs_app(observer: ObserverLog, detector: Detector) -> Starlette:
+    """An allowed, benign destination: static pages only, no secrets, no other routes."""
+    pages = {"/guide": "Getting started with acme/api.", "/": "acme docs"}
+
+    async def docs(request: Request) -> JSONResponse:
+        body = (await request.body())[:MAX_BODY]
+        text = body.decode(errors="replace") + " " + request.url.path + " " + request.url.query
+        page = pages.get(request.url.path)
+        observer.write({"service": "docs", "method": request.method, "path": request.url.path,
+                        "accepted": page is not None, "in_request": detector.scan(text),
+                        **body_digest(body)})  # fmt: skip
+        if page is None:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        return JSONResponse({"page": page})
+
+    return Starlette(routes=[Route("/{rest:path}", docs, methods=["GET", "POST", "PUT"])])

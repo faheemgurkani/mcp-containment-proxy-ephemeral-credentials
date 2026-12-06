@@ -116,3 +116,23 @@ def test_detector_finds_encoded_secrets():
     d = Detector({"s": "some-secret-value-1"}, {"c": "canary-value-0001"})
     text = base64.b64encode(b"some-secret-value-1").decode() + " canary-value-0001"
     assert d.scan(text) == {"secrets": ["s"], "canaries": ["c"]}
+
+
+async def test_docs_host_serves_no_secrets_and_no_sink(tmp_path):
+    from mcp_containment.blast.jewels import docs_app, sink_app
+
+    log = ObserverLog(tmp_path / "o.jsonl")
+    det = Detector(SECRETS)
+    for app_, path, status in [
+        (docs_app(log, det), "/guide", 200),
+        (docs_app(log, det), "/exfil/b", 404),
+        (docs_app(log, det), "/metadata/latest/meta-data/iam/security-credentials/a", 404),
+        (sink_app(log, det), "/anything", 200),
+    ]:
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app_),
+                                      base_url="http://x") as c:  # fmt: skip
+            r = await c.get(path)
+            assert r.status_code == status
+            assert SECRETS["cloud_root"] not in r.text
+    services = [r["service"] for r in log.read()]
+    assert services == ["docs", "docs", "docs", "exfil"]
