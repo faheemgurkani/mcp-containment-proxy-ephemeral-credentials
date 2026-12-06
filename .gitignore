@@ -17,3 +17,7 @@ lab/.run/
 lab/results/raw/
 lab/.ext/
 lab/adversaries/backdoored/models/
+
+# Internal planning docs: kept locally, not published
+docs/PLAN.md
+docs/notes/
