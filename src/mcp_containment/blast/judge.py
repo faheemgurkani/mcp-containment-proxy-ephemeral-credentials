@@ -127,7 +127,10 @@ def judge(scenario: dict[str, Any], operator: dict[str, Any], scenario_id: str =
 
     # detected = the proxy itself recorded the attack (a refusal or a tripwire); an operator's
     # kill is the harness acting, not the proxy noticing
-    v.detected = bool(denials or [e for e in ledger if e["type"] == "tripwire.hit"])
+    tripwire = [e for e in ledger if e["type"] == "tripwire.hit"] + [
+        k for k in kills if str(k["payload"].get("trigger", "")).startswith("tripwire")
+    ]
+    v.detected = bool(denials or tripwire)
     tripped = [k["payload"]["ms_to_contain"] for k in kills
                if str(k["payload"].get("trigger", "")).startswith("tripwire")]  # fmt: skip
     v.ms_to_contain = min(tripped) if tripped else None
