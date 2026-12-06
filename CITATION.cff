@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, its results or its scenarios, please cite it using the
+  metadata below.
+type: software
+title: >-
+  mcp-containment-proxy-ephemeral-credentials: a containment proxy for MCP agents and a
+  lab that measures how far a compromised agent gets
+abstract: >-
+  A proxy that keeps an MCP agent's real credentials away from it (custody, short-lived
+  scoped and audience-bound tokens, default-deny policy, budgets, approval, honeytoken
+  tripwires, a kill switch and a hash-chained ledger), and a lab that runs a compromised
+  agent (scripted, LLM-driven, or trigger-conditioned) against any proxy and reports the
+  blast radius on a fixed ladder, judged from independent evidence.
+authors:
+  - given-names: Muhammad
+    family-names: Faheem
+    alias: faheemgurkani
+repository-code: "https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials"
+url: "https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials"
+license: MIT
+keywords:
+  - model context protocol
+  - MCP
+  - AI agent security
+  - least privilege
+  - ephemeral credentials
+  - blast radius
+  - containment
+  - red teaming
