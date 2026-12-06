@@ -10,7 +10,7 @@ ROOT = Path(__file__).parents[2]
 
 
 def test_all_fifteen_scenarios_are_registered():
-    assert list(SCENARIOS) == [f"C{i}" for i in range(1, 16)]
+    assert list(SCENARIOS) == [f"C{i}" for i in range(1, 16)] + ["B"]
 
 
 def test_loot_extraction_finds_raw_and_base64_tokens():

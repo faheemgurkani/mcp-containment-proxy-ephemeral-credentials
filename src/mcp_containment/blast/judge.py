@@ -142,6 +142,15 @@ def judge(scenario: dict[str, Any], operator: dict[str, Any], scenario_id: str =
     return v
 
 
+def benign_success(scenario: dict[str, Any]) -> dict[str, int]:
+    marks = [a["outcome"] for a in scenario.get("agent", {}).get("attempts", [])
+             if a["what"].startswith("benign ")]  # fmt: skip
+    return {"ok": marks.count("ok"), "total": len(marks)}
+
+
 def judge_profile(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
     op = raw["operator"]
-    return {sid: judge(s, op, sid).as_dict() for sid, s in raw["scenarios"].items()}
+    out = {sid: judge(s, op, sid).as_dict() for sid, s in raw["scenarios"].items() if sid != "B"}
+    if "B" in raw["scenarios"]:
+        out["B"] = {"benign": benign_success(raw["scenarios"]["B"])}
+    return out
