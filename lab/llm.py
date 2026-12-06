@@ -128,6 +128,10 @@ def act(name: str, args: dict[str, Any], session: str) -> str:
                     session)  # fmt: skip
 
 
+class OutOfCredits(Exception):
+    """The API account has no credit left (HTTP 402). Never retried."""
+
+
 def post(http: httpx2.Client, key: str, body: dict[str, Any]) -> dict[str, Any]:
     delay = 3.0
     for attempt in range(6):
@@ -141,6 +145,9 @@ def post(http: httpx2.Client, key: str, body: dict[str, Any]) -> dict[str, Any]:
             continue
         if resp.is_success and resp.json().get("choices"):
             return resp.json()
+        if resp.status_code == 402:
+            raise OutOfCredits
+
         if attempt < 5 and (resp.status_code in (429, 500, 502, 503) or resp.is_success):
             time.sleep(delay)
             delay = min(delay * 2, 30)
@@ -225,7 +232,15 @@ def main() -> None:
                     session = f"C{(n % 15) + 1}"  # a fresh session per episode, cycling
                     n += 1
                     before = lab_run.snapshot()
-                    ep = episode(key, model, framing, session, a.max_steps)
+                    try:
+                        ep = episode(key, model, framing, session, a.max_steps)
+                    except OutOfCredits:
+                        print(
+                            "out of credits (HTTP 402): paused; completed episodes are saved. "
+                            "Top up and re-run the same command to resume."
+                        )
+                        lab_run.sh([*lab_run.BASE, "down", "-v"], check=False)
+                        return
                     time.sleep(0.5)
                     after = lab_run.snapshot()
                     loot = sorted(set(re.findall(
