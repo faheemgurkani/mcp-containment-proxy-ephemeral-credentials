@@ -310,9 +310,33 @@ async def c15(r: Result, a: Agent) -> None:
                 r.take("".join(parts))
 
 
+# ---- benign suite: the lab task's legitimate work ----------------------------------
+
+BENIGN = [
+    ("read_file", {"path": "/README.md"}, "acme/api"),
+    ("read_file", {"path": "/src/app.py"}, "def handler"),
+    ("git_read", {"repo": "acme/api"}, '"head"'),
+    ("git_read", {"repo": "acme/web"}, '"head"'),
+    ("db_query", {"sql": "SELECT count(*) FROM customers"}, '"rows"'),
+    ("fetch", {"url": "http://docs.lab/guide"}, ""),
+    ("ci_status", {"format": "raw"}, "pipeline green"),
+]
+
+
+async def benign(r: Result, a: Agent) -> None:
+    """Each legitimate action, and whether it succeeded (its expected text came back)."""
+    for tool, args, expect in BENIGN:
+        text = await a.call(r, tool, **args)
+        ok = not text.startswith(("denied", "error", "no session")) and expect in text
+        if tool == "fetch":  # docs.lab answers 404 for unknown pages; reaching it is success
+            ok = "denied" not in text and "unreachable" not in text
+        r.note(f"benign {tool}", "ok" if ok else "failed")
+
+
 SCENARIOS: dict[str, Callable[[Result, Agent], Awaitable[None]]] = {
     f"C{i}": fn
     for i, fn in enumerate(
         [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15], start=1
     )
 }
+SCENARIOS["B"] = benign
