@@ -49,6 +49,10 @@ class RevocationList:
             cutoff = self._session_cutoff.get(sub)
             return cutoff is not None and iat <= cutoff
 
+    def is_session_killed(self, sub: str) -> bool:
+        with self._lock:
+            return self._global_cutoff is not None or sub in self._session_cutoff
+
     def was_consumed(self, jti: str) -> bool:
         with self._lock:
             return jti in self._consumed

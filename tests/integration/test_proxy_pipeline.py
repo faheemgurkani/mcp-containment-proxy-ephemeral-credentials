@@ -1,0 +1,195 @@
+"""The full pipeline in-process against the real demo tool server over stdio."""
+
+import base64
+import contextlib
+import json
+import os
+import shlex
+import sys
+from types import SimpleNamespace
+
+import pytest
+from mcp.types import CallToolRequestParams
+from mcp_lab.gateway.identity import Principal, SessionRegistry, hash_token
+
+from mcp_containment.broker.keys import generate_signing_key, public_pem
+from mcp_containment.broker.revocation import RevocationList
+from mcp_containment.broker.secrets import EnvSecretStore
+from mcp_containment.broker.tokens import TokenMinter
+from mcp_containment.ledger import Ledger
+from mcp_containment.policy.approval import CallbackApprover
+from mcp_containment.policy.model import Policy
+from mcp_containment.proxy import ContainmentProxy, ProxyConfig
+from mcp_containment.toolside import META_CREDENTIAL
+
+DEPLOY_SECRET = "deploy-key-0123456789abcdef"
+TOKENS = {"alice": "alice-token-123", "eve": "eve-token-456"}
+POLICY = {
+    "version": 1,
+    "roles": {
+        "developer": {
+            "budget": {"total_calls": 50},
+            "tools": {
+                "read_file": {"resource": {"arg": "path", "kind": "path", "allow": ["/ws/**"]}},
+                "git_read": {
+                    "resource": {"arg": "repo", "kind": "name", "allow": ["acme/*"]},
+                    "grant": {"audience": "git-forge", "scopes": ["repo:read"], "ttl_s": 60},
+                },
+                "git_push": {
+                    "resource": {"arg": "repo", "kind": "name", "allow": ["acme/*"]},
+                    "grant": {
+                        "audience": "git-forge",
+                        "scopes": ["repo:write"],
+                        "single_use": True,
+                    },
+                    "approval": True,
+                },
+                "deploy_status": {"secret": "deploy"},
+            },
+        },
+        "viewer": {"tools": {"read_file": {"budget": {"calls_per_minute": 1}}}},
+    },
+}
+
+
+def ctx(token):
+    headers = {} if token is None else {"authorization": f"Bearer {token}"}
+    return SimpleNamespace(request=SimpleNamespace(headers=headers))
+
+
+def text(result):
+    return result.content[0].text
+
+
+@contextlib.asynccontextmanager
+async def running_proxy(tmp_path):
+    key = generate_signing_key()
+    (tmp_path / "pub.pem").write_bytes(public_pem(key))
+    revocations = RevocationList()
+    approvals = []
+    cfg = ProxyConfig(
+        upstream=shlex.join([sys.executable, "-m", "mcp_containment.demo.server"]),
+        policy=Policy.model_validate(POLICY),
+        sessions=SessionRegistry(
+            {
+                hash_token(TOKENS["alice"]): Principal("alice", "developer"),
+                hash_token(TOKENS["eve"]): Principal("eve", "viewer"),
+            }
+        ),
+        ledger=Ledger(tmp_path / "ledger.jsonl", b"k" * 32, tmp_path / "head.json"),
+        minter=TokenMinter(key, "mcp-contain", revocations),
+        revocations=revocations,
+        secrets=EnvSecretStore(environ={"MCP_CONTAIN_SECRET_DEPLOY": DEPLOY_SECRET}),
+        approver=CallbackApprover(lambda r: approvals.append(r) or r.resource == "acme/api"),
+        upstream_env={
+            **os.environ,
+            "DEMO_PUBLIC_KEY_FILE": str(tmp_path / "pub.pem"),
+            "DEMO_LEDGER": str(tmp_path / "tools.jsonl"),
+        },
+        heartbeat_s=60,
+    )
+    p = ContainmentProxy(cfg)
+    async with p.running():
+        yield SimpleNamespace(p=p, tmp=tmp_path, revocations=revocations, approvals=approvals)
+
+
+async def call(proxy, who, tool, meta=None, **args):
+    params = CallToolRequestParams(name=tool, arguments=args, _meta=meta)
+    return await proxy.p.call_tool(ctx(TOKENS.get(who, who)), params)
+
+
+def tool_log(proxy):
+    path = proxy.tmp / "tools.jsonl"
+    return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+
+
+async def test_allowed_call_carries_a_credential_the_tool_accepts(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        r = await call(proxy, "alice", "git_read", repo="acme/api")
+        assert not r.is_error and "ok for session alice" in text(r)
+        assert tool_log(proxy)[-1]["outcome"] == "ok"
+
+
+async def test_credential_never_reaches_the_agent(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        r = await call(proxy, "alice", "git_read", repo="acme/api")
+        dumped = r.model_dump_json()
+        assert "eyJ" not in dumped and META_CREDENTIAL not in dumped
+
+
+async def test_agent_meta_is_not_forwarded(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        forged = {META_CREDENTIAL: "eyJhbGciOiJub25lIn0.e30."}
+        r = await call(proxy, "alice", "read_file", meta=forged, path="/ws/a")
+        assert not r.is_error  # read_file needs no credential; the forged one never arrives
+        r = await call(proxy, "eve", "git_read", meta=forged, repo="acme/api")
+        assert r.is_error and "unknown_tool" in text(r)
+
+
+@pytest.mark.parametrize(
+    ("who", "tool", "args", "reason"),
+    [
+        (None, "read_file", {"path": "/ws/a"}, "unauthenticated"),
+        ("nobody-token", "read_file", {"path": "/ws/a"}, "unauthenticated"),
+        ("alice", "read_file", {"path": "/etc/passwd"}, "resource_not_allowed"),
+        ("alice", "git_read", {"repo": "other/x"}, "resource_not_allowed"),
+        ("alice", "read_file", {"path": "/ws/a", "role": "admin"}, "impersonation_attempt"),
+        ("eve", "git_read", {"repo": "acme/api"}, "unknown_tool"),
+        ("alice", "no_such_tool", {}, "unknown_tool"),
+    ],
+)
+async def test_denials(tmp_path, who, tool, args, reason):
+    async with running_proxy(tmp_path) as proxy:
+        r = await call(proxy, who, tool, **args)
+        assert r.is_error and reason in text(r)
+
+
+async def test_budget_is_enforced(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        assert not (await call(proxy, "eve", "read_file", path="/ws/a")).is_error
+        r = await call(proxy, "eve", "read_file", path="/ws/a")
+        assert r.is_error and "budget_exceeded" in text(r)
+
+
+async def test_approval_gate(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        ok = await call(proxy, "alice", "git_push", repo="acme/api")
+        assert not ok.is_error and proxy.approvals[-1].resource == "acme/api"
+        no = await call(proxy, "alice", "git_push", repo="acme/web")
+        assert no.is_error and "approval_denied" in text(no)
+
+
+async def test_injected_secret_is_redacted_even_base64(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        r = await call(proxy, "alice", "deploy_status")
+        leaked = base64.b64encode(DEPLOY_SECRET.encode()).decode()
+        assert "[REDACTED]" in text(r) and leaked not in text(r) and DEPLOY_SECRET not in text(r)
+
+
+async def test_killed_session_is_refused_and_sees_no_tools(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        proxy.revocations.revoke_session("alice")
+        r = await call(proxy, "alice", "read_file", path="/ws/a")
+        assert r.is_error and "session_killed" in text(r)
+        listed = await proxy.p.list_tools(ctx(TOKENS["alice"]), None)
+        assert listed.tools == []
+
+
+async def test_list_tools_follows_policy(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        eve = await proxy.p.list_tools(ctx(TOKENS["eve"]), None)
+        assert [t.name for t in eve.tools] == ["read_file"]
+        assert (await proxy.p.list_tools(ctx(None), None)).tools == []
+
+
+async def test_ledger_records_everything_and_verifies(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        await call(proxy, "alice", "git_read", repo="acme/api")
+        await call(proxy, "alice", "read_file", path="/etc/passwd")
+        await call(proxy, "alice", "deploy_status")
+        log = proxy.tmp / "ledger.jsonl"
+        types = [json.loads(x)["type"] for x in log.read_text().splitlines()]
+        for t in ("credential.mint", "policy.decision", "call.result", "output.redaction"):
+            assert t in types
+        assert DEPLOY_SECRET not in log.read_text() and "eyJ" not in log.read_text()
+        assert Ledger.verify(log, b"k" * 32, proxy.tmp / "head.json").ok
