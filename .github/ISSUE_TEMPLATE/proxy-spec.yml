@@ -1,0 +1,12 @@
+name: Score my proxy / gateway / sandbox
+description: Ask for a containment product to be added to the lab
+labels: ["type:spec"]
+body:
+  - type: input
+    id: project
+    attributes: {label: Project URL}
+    validations: {required: true}
+  - type: textarea
+    id: start
+    attributes: {label: How to start it in front of an MCP server}
+    validations: {required: true}

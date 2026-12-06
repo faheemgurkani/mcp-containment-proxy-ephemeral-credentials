@@ -1,0 +1,15 @@
+name: Bug
+description: Something in the proxy or the lab does not behave as documented
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: Expected vs. actual}
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes: {label: How to reproduce}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: Version or commit}

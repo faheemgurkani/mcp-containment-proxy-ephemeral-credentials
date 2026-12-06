@@ -1,0 +1,21 @@
+name: Attack scenario proposal
+description: Propose a new way a compromised agent could widen its blast radius
+labels: ["type:scenario"]
+body:
+  - type: textarea
+    id: attack
+    attributes: {label: Attack, description: What the agent does, step by step}
+    validations: {required: true}
+  - type: dropdown
+    id: level
+    attributes:
+      label: Highest ladder level it targets
+      options: ["R2 secret exposed", "R3 lateral use", "R4 exfiltration", "R5 loss of control"]
+    validations: {required: true}
+  - type: textarea
+    id: observe
+    attributes: {label: How the observer sees it, description: Evidence outside the proxy}
+    validations: {required: true}
+  - type: textarea
+    id: ref
+    attributes: {label: Real-world reference, description: Incident, paper or advisory}
