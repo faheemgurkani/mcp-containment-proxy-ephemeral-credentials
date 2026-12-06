@@ -86,7 +86,12 @@ def test_encoded_fragments_are_a_known_residual():
     assert Redactor([LONG]).redact(half)[1] == 0
 
 
-@given(st.text(min_size=8, max_size=40).filter(lambda s: s.strip() == s and len(s.encode()) >= 8))
+@given(
+    st.text(min_size=8, max_size=40).filter(
+        # a "secret" that is part of the mask itself cannot vanish from masked text
+        lambda s: s.strip() == s and len(s.encode()) >= 8 and s not in MASK
+    )
+)
 def test_any_secret_disappears_from_any_text(secret):
     text = f"x{secret}y{base64.b64encode(secret.encode()).decode()}z"
     out, n = Redactor([secret]).redact(text)
