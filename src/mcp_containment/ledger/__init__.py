@@ -45,6 +45,10 @@ class Ledger:
         anchor = FileAnchor(anchor_path) if anchor_path is not None else None
         self._chain = AuditChain(path, key, anchor)
 
+    @property
+    def chain(self) -> AuditChain:
+        return self._chain
+
     def record(self, event: Event, session: str | None = None, **fields: Any) -> dict[str, Any]:
         return self._chain.append(str(event), dict(fields), session=session)
 

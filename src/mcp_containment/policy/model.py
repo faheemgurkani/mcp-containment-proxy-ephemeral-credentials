@@ -40,6 +40,7 @@ class ToolRule(_Strict):
     args_schema: dict | None = None
     resource: ResourceRule | None = None
     grant: GrantSpec | None = None
+    secret: str | None = None  # name in the secret store, injected for upstreams that need it
     approval: bool = False
     budget: Budget = Budget()
 
