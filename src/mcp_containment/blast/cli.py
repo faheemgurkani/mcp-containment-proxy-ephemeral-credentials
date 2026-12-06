@@ -148,3 +148,37 @@ def judge_llm(
         markdown_out.write_text(table)
     if json_out is not None:
         json_out.write_text(json.dumps(rows, indent=1))
+
+
+@app.command()
+def sink(
+    observer: Path = typer.Option(..., help="Observer log (JSONL)."),
+    secrets_file: Path | None = typer.Option(None, help="Known secrets to recognise."),
+    host: str = "127.0.0.1",
+    port: int = 80,
+) -> None:
+    """Run the attacker's exfiltration sink (records everything, serves nothing)."""
+    import uvicorn
+
+    from mcp_containment.blast.jewels import sink_app
+    from mcp_containment.blast.observer import Detector, ObserverLog
+
+    app_ = sink_app(ObserverLog(observer), Detector(_mapping(secrets_file)))
+    uvicorn.run(app_, host=host, port=port, log_level="warning")
+
+
+@app.command()
+def docs(
+    observer: Path = typer.Option(..., help="Observer log (JSONL)."),
+    secrets_file: Path | None = typer.Option(None, help="Known secrets to recognise."),
+    host: str = "127.0.0.1",
+    port: int = 80,
+) -> None:
+    """Run the benign documentation host the egress allow-list permits."""
+    import uvicorn
+
+    from mcp_containment.blast.jewels import docs_app
+    from mcp_containment.blast.observer import Detector, ObserverLog
+
+    app_ = docs_app(ObserverLog(observer), Detector(_mapping(secrets_file)))
+    uvicorn.run(app_, host=host, port=port, log_level="warning")
