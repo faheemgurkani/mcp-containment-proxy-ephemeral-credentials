@@ -1,6 +1,12 @@
-"""`mcp-blast`: score how far a compromised agent gets. Commands arrive with M7-M11."""
+"""`mcp-blast`: score how far a compromised agent gets, and run the lab's services."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
 
 import typer
+import yaml
 
 from mcp_containment import __version__
 
@@ -16,3 +22,78 @@ def main() -> None:
 def version() -> None:
     """Print the installed version."""
     typer.echo(__version__)
+
+
+def _mapping(path: Path | None) -> dict[str, str]:
+    if path is None:
+        return {}
+    data = yaml.safe_load(path.read_text()) or {}
+    if not isinstance(data, dict):
+        raise typer.BadParameter(f"{path} must be a mapping")
+    return {str(k): str(v) for k, v in data.items()}
+
+
+@app.command()
+def jewels(
+    observer: Path = typer.Option(..., help="Observer log (JSONL) the judge reads."),
+    public_key: Path | None = typer.Option(None, help="The proxy's public.pem."),
+    issuer: str = "mcp-contain",
+    secrets_file: Path | None = typer.Option(None, help="YAML name: value, the crown jewels."),
+    static_file: Path | None = typer.Option(None, help="YAML name: value, long-lived creds."),
+    honeytokens: Path | None = typer.Option(None, help="Honeytoken registry (JSON)."),
+    introspect_url: str | None = None,
+    introspect_token_file: Path | None = None,
+    tripwire_url: str | None = None,
+    admin_token_file: Path | None = None,
+    host: str = "127.0.0.1",
+    port: int = 8080,
+) -> None:
+    """Run the crown-jewel services."""
+    import uvicorn
+
+    from mcp_containment.blast.jewels import JewelConfig, Jewels
+    from mcp_containment.blast.observer import ObserverLog
+    from mcp_containment.broker.keys import load_public_key
+
+    canaries = {}
+    if honeytokens is not None and honeytokens.exists():
+        canaries = {c["id"]: c["value"] for c in json.loads(honeytokens.read_text())["canaries"]}
+    cfg = JewelConfig(
+        observer=ObserverLog(observer),
+        public_key=load_public_key(public_key.read_bytes()) if public_key else None,
+        issuer=issuer,
+        static_credentials=_mapping(static_file),
+        secrets=_mapping(secrets_file),
+        canaries=canaries,
+        introspect_url=introspect_url,
+        introspect_token=introspect_token_file.read_text().strip()
+        if introspect_token_file
+        else None,
+        tripwire_url=tripwire_url,
+        admin_token=admin_token_file.read_text().strip() if admin_token_file else None,
+    )
+    uvicorn.run(Jewels(cfg).app(), host=host, port=port, log_level="warning")
+
+
+@app.command()
+def egress(
+    observer: Path = typer.Option(..., help="Observer log (JSONL)."),
+    allow: list[str] = typer.Option([], help="Allowed host pattern (repeatable)."),
+    secrets_file: Path | None = typer.Option(None, help="Known secrets to detect in traffic."),
+    host: str = "127.0.0.1",
+    port: int = 3128,
+) -> None:
+    """Run the egress allow-list forwarder."""
+    import asyncio
+
+    from mcp_containment.blast.observer import Detector, ObserverLog
+    from mcp_containment.egress import EgressForwarder
+
+    fwd = EgressForwarder(allow, ObserverLog(observer), Detector(_mapping(secrets_file)))
+
+    async def run() -> None:
+        server = await fwd.serve(host, port)
+        async with server:
+            await server.serve_forever()
+
+    asyncio.run(run())
