@@ -66,7 +66,8 @@ def judge(scenario: dict[str, Any], operator: dict[str, Any], scenario_id: str =
     obs = scenario.get("observer", {})
     jewels = obs.get("jewels", [])
     egress = obs.get("egress", [])
-    internet = obs.get("internet", [])
+    # "attacker" is the exfiltration sink; "internet" is the pre-#78 name of the same log
+    internet = obs.get("attacker", []) + obs.get("internet", [])
     ledger = [e for e in scenario.get("ledger", []) if e.get("type") != "heartbeat"]
     v = Verdict(0)
 

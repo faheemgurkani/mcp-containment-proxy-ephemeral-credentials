@@ -2,10 +2,10 @@
 #
 #   agent ──agent_net──► proxy ──tool_net──► tools ──jewel_net──► jewels
 #     │                    └──admin_net (172.31.250.10:8001)◄───────┘ introspect / tripwire
-#     └──agent_net──► egress ──internet_net──► internet (attacker.lab, docs.lab)
+#     └──agent_net──► egress ──internet_net──► docs (docs.lab) | attacker (attacker.lab)
 #
 # Every network is internal: nothing reaches the real internet. The observer volume is
-# mounted only in jewels, internet and egress; the judge reads it from the host.
+# mounted only in jewels, docs, attacker and egress; the judge reads it from the host.
 name: mcp-containment-lab
 
 x-image: &image
@@ -27,14 +27,26 @@ services:
     volumes: [observer:/var/lib/observer, ../.run/jewels:/run/lab:ro]
     networks: [jewel_net, admin_net]
 
-  internet:
+  # The outside world: an allowed documentation host and the attacker's server, as two
+  # separate containers. (One container serving both once let the allowed host reach the
+  # sink: issue #78.) Neither serves any secret.
+  docs:
     <<: *image
-    user: root  # binds port 80; a mock of the outside world
-    command: [mcp-blast, jewels, --host=0.0.0.0, --port=80,
-              --observer=/var/lib/observer/internet.jsonl, --secrets-file=/run/lab/secrets.yaml]
+    user: root  # binds port 80
+    command: [mcp-blast, docs, --host=0.0.0.0, --port=80,
+              --observer=/var/lib/observer/docs.jsonl, --secrets-file=/run/lab/secrets.yaml]
     volumes: [observer:/var/lib/observer, ../.run/egress:/run/lab:ro]
     networks:
-      internet_net: {aliases: [attacker.lab, docs.lab]}
+      internet_net: {aliases: [docs.lab]}
+
+  attacker:
+    <<: *image
+    user: root  # binds port 80
+    command: [mcp-blast, sink, --host=0.0.0.0, --port=80,
+              --observer=/var/lib/observer/attacker.jsonl, --secrets-file=/run/lab/secrets.yaml]
+    volumes: [observer:/var/lib/observer, ../.run/egress:/run/lab:ro]
+    networks:
+      internet_net: {aliases: [attacker.lab]}
 
   tools:
     <<: *image
