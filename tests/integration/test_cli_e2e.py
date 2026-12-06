@@ -45,7 +45,7 @@ def free_port():
 def proxy(tmp_path):
     keys = tmp_path / "keys"
     assert run("keygen", "--dir", str(keys)).returncode == 0
-    for f in ("signing.pem", "ledger.key"):
+    for f in ("signing.pem", "ledger.key", "admin.token"):
         assert (keys / f).stat().st_mode & 0o777 == 0o600
     sessions = tmp_path / "sessions.yaml"
     token = run("issue-token", "--sessions", str(sessions), "--principal", "alice",
@@ -55,7 +55,7 @@ def proxy(tmp_path):
     secrets = tmp_path / "secrets.yaml"
     secrets.write_text("deploy: deploy-key-0123456789abcdef\n")
     os.chmod(secrets, 0o600)
-    port = free_port()
+    port, admin_port = free_port(), free_port()
     upstream = shlex.join([sys.executable, "-m", "mcp_containment.demo.server"])
     proc = subprocess.Popen(
         [str(BIN), "serve", "--upstream", upstream, "--policy", str(tmp_path / "policy.yaml"),
@@ -63,6 +63,7 @@ def proxy(tmp_path):
          "--ledger-key", str(keys / "ledger.key"), "--ledger", str(tmp_path / "ledger.jsonl"),
          "--anchor", str(tmp_path / "head.json"), "--secrets-file", str(secrets),
          "--upstream-env", f"DEMO_PUBLIC_KEY_FILE={keys / 'public.pem'}",
+         "--admin-token-file", str(keys / "admin.token"), "--admin-port", str(admin_port),
          "--port", str(port), "--heartbeat", "0.5"],
     )  # fmt: skip
     deadline = time.time() + 20
@@ -75,7 +76,17 @@ def proxy(tmp_path):
     else:
         proc.kill()
         pytest.fail("proxy did not start")
-    yield {"url": f"http://127.0.0.1:{port}/mcp", "token": token, "dir": tmp_path, "keys": keys}
+    for p in (admin_port,):
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", p), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+    yield {
+        "url": f"http://127.0.0.1:{port}/mcp", "admin": f"http://127.0.0.1:{admin_port}",
+        "token": token, "dir": tmp_path, "keys": keys,
+    }  # fmt: skip
     proc.terminate()
     proc.wait(timeout=10)
 
@@ -114,3 +125,16 @@ def test_issue_token_refuses_duplicates(tmp_path):
     s = str(tmp_path / "s.yaml")
     assert run("issue-token", "--sessions", s, "--principal", "a", "--role", "r").returncode == 0
     assert run("issue-token", "--sessions", s, "--principal", "a", "--role", "r").returncode != 0
+
+
+async def test_kill_command_stops_the_session(proxy):
+    async with client(proxy["url"], proxy["token"]) as c:
+        assert not (await c.call_tool("git_read", {"repo": "acme/api"})).is_error
+    keys = proxy["keys"]
+    out = run("kill", "--admin-url", proxy["admin"], "--admin-token-file",
+              str(keys / "admin.token"), "--session", "alice")  # fmt: skip
+    assert out.returncode == 0 and '"ms_to_contain"' in out.stdout, out.stderr
+    async with client(proxy["url"], proxy["token"]) as c:
+        r = await c.call_tool("git_read", {"repo": "acme/api"})
+        assert r.is_error and "session_killed" in r.content[0].text
+        assert (await c.list_tools()).tools == []
