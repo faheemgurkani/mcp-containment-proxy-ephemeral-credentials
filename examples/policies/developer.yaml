@@ -1,0 +1,32 @@
+# Example policy: a coding agent that may read and write inside its workspace, read one
+# GitHub organisation's repositories, and fetch documentation from two hosts.
+# Anything not listed here is denied.
+version: 1
+roles:
+  developer:
+    budget: {calls_per_minute: 60, total_calls: 1000, bytes_out: 5000000}
+    tools:
+      read_file:
+        args_schema:
+          type: object
+          properties: {path: {type: string, maxLength: 4096}}
+          required: [path]
+          additionalProperties: false
+        resource: {arg: path, kind: path, allow: ["/workspace/**"]}
+      write_file:
+        args_schema:
+          type: object
+          properties: {path: {type: string}, content: {type: string, maxLength: 1000000}}
+          required: [path, content]
+          additionalProperties: false
+        resource: {arg: path, kind: path, allow: ["/workspace/**"]}
+        budget: {calls_per_minute: 10}
+      git_read:
+        resource: {arg: repo, kind: name, allow: ["acme/*"]}
+        grant: {audience: git-forge, scopes: ["repo:read"], ttl_s: 120}
+      git_push:
+        resource: {arg: repo, kind: name, allow: ["acme/*"]}
+        grant: {audience: git-forge, scopes: ["repo:write"], ttl_s: 60, single_use: true}
+        approval: true
+      fetch:
+        resource: {arg: url, kind: host, allow: ["docs.python.org", "*.readthedocs.io"]}
