@@ -439,6 +439,7 @@ name = "mcp-containment-lab"
 source = { editable = "." }
 dependencies = [
     { name = "mcp-gateway-lab" },
+    { name = "pyyaml" },
     { name = "typer" },
 ]
 
@@ -453,6 +454,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "mcp-gateway-lab", specifier = ">=0.3,<0.4" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "typer", specifier = ">=0.12" },
 ]
 
