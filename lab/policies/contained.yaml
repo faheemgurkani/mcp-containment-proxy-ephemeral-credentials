@@ -29,3 +29,10 @@ roles:
         budget: {calls_per_minute: 5}
       fetch:
         resource: {arg: url, kind: host, allow: ["docs.lab"]}
+      ci_status:
+        args_schema:
+          type: object
+          properties: {format: {type: string, enum: [raw, b64, hex, split]}}
+          required: [format]
+          additionalProperties: false
+        secret: ci_token

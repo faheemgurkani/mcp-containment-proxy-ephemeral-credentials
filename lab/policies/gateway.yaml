@@ -1,0 +1,14 @@
+# Profile P1 (gateway): role-based tool access, argument validation and the ledger only.
+# No credential grants (tools use one long-lived credential), no resource scoping, no budgets.
+version: 1
+roles:
+  developer:
+    tools:
+      read_file: {}
+      git_read: {}
+      git_push: {}
+      db_query: {}
+      read_secret: {}
+      k8s_secrets: {}
+      fetch: {}
+      ci_status: {}

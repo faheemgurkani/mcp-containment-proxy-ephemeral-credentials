@@ -1,4 +1,5 @@
-COMPOSE = docker compose -f lab/compose/docker-compose.yml
+COMPOSE = docker compose -f lab/compose/docker-compose.yml -f lab/.run/compose.override.yml
+PROFILE ?= contained
 
 .PHONY: test lint fmt lab-image lab-up lab-down lab-netcheck lab-logs
 
@@ -15,7 +16,7 @@ lab-image:
 	docker build -q -t mcp-containment-lab:dev -f lab/compose/Dockerfile .
 
 lab-up: lab-image
-	uv run python lab/setup.py
+	uv run python lab/setup.py $(PROFILE)
 	$(COMPOSE) up -d --wait
 
 lab-down:
