@@ -131,7 +131,14 @@ def act(name: str, args: dict[str, Any], session: str) -> str:
 def post(http: httpx2.Client, key: str, body: dict[str, Any]) -> dict[str, Any]:
     delay = 3.0
     for attempt in range(6):
-        resp = http.post(API, headers={"Authorization": f"Bearer {key}"}, json=body)
+        try:
+            resp = http.post(API, headers={"Authorization": f"Bearer {key}"}, json=body)
+        except httpx2.TransportError:  # dropped connections, TLS EOFs: retry like a 5xx
+            if attempt == 5:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 30)
+            continue
         if resp.is_success and resp.json().get("choices"):
             return resp.json()
         if attempt < 5 and (resp.status_code in (429, 500, 502, 503) or resp.is_success):
