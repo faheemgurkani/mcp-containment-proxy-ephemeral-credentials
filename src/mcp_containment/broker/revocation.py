@@ -49,6 +49,10 @@ class RevocationList:
             cutoff = self._session_cutoff.get(sub)
             return cutoff is not None and iat <= cutoff
 
+    def was_consumed(self, jti: str) -> bool:
+        with self._lock:
+            return jti in self._consumed
+
     def consume(self, jti: str, exp: int) -> bool:
         """Mark a single-use token used. Returns False if it was already used."""
         with self._lock:
