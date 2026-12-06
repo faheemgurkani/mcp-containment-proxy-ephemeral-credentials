@@ -6,7 +6,7 @@ Closes #
 
 - [ ] `make lint test` passes
 - [ ] New behaviour has a test
-- [ ] Docs / `docs/notes/decisions.md` updated if a decision was made
+- [ ] User-facing docs updated if behaviour changed
 
 ## Security notes
 

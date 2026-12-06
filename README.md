@@ -2,8 +2,7 @@
 
 **When the AI agent itself is compromised, do your controls actually bound the damage?**
 
-> Status: **planning / under construction.** Nothing here is usable yet. The plan is in
-> [`docs/PLAN.md`](docs/PLAN.md); progress is tracked in the
+> Status: **under construction.** Nothing here is usable yet. Progress is tracked in the
 > [milestones](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/milestones).
 
 This repository will have two parts:
