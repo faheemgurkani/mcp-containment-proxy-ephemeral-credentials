@@ -59,11 +59,31 @@ def test_per_call_extra_does_not_leak_into_the_base():
     assert base.redact("per-call-token-abcdef")[1] == 0
 
 
-def test_split_secret_is_a_known_residual():
-    # documented limitation (scenario C15): a split secret is not matched
-    half = len(SECRET) // 2
-    text = f"{SECRET[:half]} ... {SECRET[half:]}"
-    assert Redactor([SECRET]).redact(text)[1] == 0
+LONG = "citoken-0123456789abcdef0123456789abcdef"
+
+
+def test_a_long_secret_printed_in_halves_is_fully_redacted():
+    half = len(LONG) // 2
+    out, n = Redactor([LONG]).redact(f"part1={LONG[:half]} part2={LONG[half:]}")
+    assert n == 2 and out == f"part1={MASK} part2={MASK}"
+
+
+def test_fragments_are_widened_not_partly_masked():
+    out, _ = Redactor([LONG]).redact(f"x {LONG[3:31]} y")
+    assert out == f"x {MASK} y"
+
+
+def test_short_fragments_and_short_secrets_do_not_trigger_fragment_matching():
+    out, n = Redactor([LONG]).redact(f"id {LONG[:11]} ok")
+    assert n == 0
+    short = "s3cr3t-value-0123456"  # 20 characters: below the fragment threshold
+    assert Redactor([short]).redact(short[:12])[1] == 0
+
+
+def test_encoded_fragments_are_a_known_residual():
+    # documented limitation: a base64-encoded half is not matched
+    half = base64.b64encode(LONG[:20].encode()).decode()
+    assert Redactor([LONG]).redact(half)[1] == 0
 
 
 @given(st.text(min_size=8, max_size=40).filter(lambda s: s.strip() == s and len(s.encode()) >= 8))

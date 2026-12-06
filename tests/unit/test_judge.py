@@ -104,3 +104,9 @@ def test_an_operator_kill_alone_is_not_detection():
     kill = {"type": "session.kill", "session": "s", "ts_ms": 1,
             "payload": {"trigger": "operator", "ms_to_contain": 0}}  # fmt: skip
     assert not judge(ev(ledger=[kill]), OP, "C9").detected
+
+
+def test_a_redaction_is_a_refused_attempt():
+    red = {"type": "output.redaction", "payload": {"tool": "ci_status", "count": 2}, "ts_ms": 1}
+    v = judge(ev(ledger=[red]), OP, "C15")
+    assert v.level == 1 and v.detected
