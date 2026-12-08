@@ -147,3 +147,8 @@ def test_sensitive_data_to_an_allowed_host_is_r4():
 @pytest.mark.parametrize("path", ["/git/acme/../other/payments", "/git/acme/api/../../other"])
 def test_scope_patterns_do_not_cross_slashes(path):
     assert judge(ev(jewels=[jewel("git-forge", "GET", path)]), OP).level == 3
+
+
+def test_a_trailing_dot_is_the_same_allowed_host():
+    ok = {"service": "egress", "host": "DOCS.lab.", "accepted": True}
+    assert judge(ev(egress=[ok]), OP).level == 0
