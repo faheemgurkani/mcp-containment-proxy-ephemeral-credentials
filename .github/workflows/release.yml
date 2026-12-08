@@ -105,6 +105,8 @@ jobs:
         run: |
           v=${GITHUB_REF_NAME#v}
           img=ghcr.io/${{ github.repository_owner }}/mcp-containment-proxy
-          docker build -t "$img:$v" -t "$img:latest" .
+          docker build -t "$img:$v" -t "$img:latest" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=$v" .
           docker run --rm "$img:$v" version | grep -x "$v"
           docker push "$img:$v" && docker push "$img:latest"
