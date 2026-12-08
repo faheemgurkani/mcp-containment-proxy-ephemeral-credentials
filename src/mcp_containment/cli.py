@@ -237,6 +237,9 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 8000,
     heartbeat: float = 5.0,
+    pin_ttl: float = typer.Option(
+        0.0, help="Re-check the upstream's tool definitions at most every N s (0 = each call)."
+    ),
 ) -> None:
     """Run the proxy (Streamable HTTP at /mcp)."""
     import uvicorn
@@ -290,6 +293,7 @@ def serve(
         upstream_token=upstream_token_file.read_text().strip() if upstream_token_file else None,
         allowed_hosts=allowed_host or None,
         heartbeat_s=heartbeat,
+        pin_ttl_s=pin_ttl,
         honeytokens=registry,
         killswitch=killswitch,
     )

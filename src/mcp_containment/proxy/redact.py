@@ -87,13 +87,27 @@ class Redactor:
             text = text[:i] + MASK + text[j:]
         return text, n + len(spans)
 
-    def with_extra(self, extra: Iterable[str]) -> Redactor:
-        """A copy that also redacts per-call values (the credentials minted for this call)."""
-        r = Redactor()
-        r._forms = set(self._forms)
-        r._pattern = self._pattern
-        r._long = list(self._long)
-        r._frag_pattern = self._frag_pattern
-        for s in extra:
-            r.add(s)
-        return r
+    def with_extra(self, extra: Iterable[str]) -> _WithExtra:
+        """This redactor plus per-call values (the credentials minted for one call).
+
+        Per-call values are masked in every encoded form by plain string replacement: no
+        regex is compiled per call (that cost about 1 ms a call, issue #100). Fragments of
+        them are not searched for: a minted credential lives seconds, is bound to one
+        service and resource, and the agent zone cannot reach that service.
+        """
+        forms = sorted({f for v in extra for f in encodings(v)}, key=len, reverse=True)
+        return _WithExtra(self, forms)
+
+
+class _WithExtra:
+    def __init__(self, base: Redactor, forms: list[str]) -> None:
+        self._base, self._forms = base, forms
+
+    def redact(self, text: str) -> tuple[str, int]:
+        n = 0
+        for f in self._forms:
+            if f in text:
+                n += text.count(f)
+                text = text.replace(f, MASK)
+        text, m = self._base.redact(text)
+        return text, n + m

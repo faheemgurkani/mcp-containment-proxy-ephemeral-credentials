@@ -116,3 +116,17 @@ def test_percent_text_without_secrets_is_untouched():
 
     text = "see http://docs.lab/a%20b?q=%7Bx%7D"
     assert Redactor(["ghp_" + "Ab3" * 12]).redact(text) == (text, 0)
+
+
+def test_per_call_values_are_masked_in_every_encoding_without_a_new_regex():
+    import base64
+
+    from mcp_containment.proxy.redact import Redactor
+
+    base = Redactor(["ghp_" + "Ab3" * 12])
+    jwt = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJlLWJ5dGVz"
+    both = base.with_extra([jwt])
+    text = f"a={jwt} b={base64.b64encode(jwt.encode()).decode()} c={'ghp_' + 'Ab3' * 12}"
+    out, n = both.redact(text)
+    assert jwt not in out and "ghp_" not in out and n == 3
+    assert base.redact(jwt) == (jwt, 0)  # the base redactor is unchanged
