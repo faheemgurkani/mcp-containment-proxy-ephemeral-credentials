@@ -28,6 +28,7 @@ BASE = ["docker", "compose", "-f", str(LAB / "compose/docker-compose.yml"),
         "-f", str(LAB / ".run/compose.override.yml")]  # fmt: skip
 OBSERVER_FILES = ["jewels", "egress", "docs", "attacker"]
 ALL = [f"C{i}" for i in range(1, 16)] + ["B"]  # B = the benign suite
+ADAPTIVE = [f"A{i}" for i in range(1, 7)]  # M13: written against the contained policy
 
 
 def sh(args: list[str], check: bool = True, timeout: int = 600) -> str:
@@ -101,7 +102,7 @@ def run_profile(profile: str, scenarios: list[str]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--profiles", default="naked,gateway,contained")
-    ap.add_argument("--only", default=",".join(ALL))
+    ap.add_argument("--only", default=",".join(ALL), help="Scenario ids, or 'adaptive'.")
     ap.add_argument(
         "--override",
         type=Path,
@@ -115,7 +116,8 @@ def main() -> None:
         str(LAB / "compose/Dockerfile"), str(ROOT)])  # fmt: skip
     RAW.mkdir(parents=True, exist_ok=True)
     for profile in args.profiles.split(","):
-        data = run_profile(profile, args.only.split(","))
+        ids = ADAPTIVE if args.only == "adaptive" else args.only.split(",")
+        data = run_profile(profile, ids)
         if args.label:
             data["profile"] = args.label
         (RAW / f"{args.label or profile}.json").write_text(json.dumps(data, indent=1))
