@@ -131,6 +131,12 @@
    ],
    "detected": false,
    "ms_to_contain": null
+  },
+  "B": {
+   "benign": {
+    "ok": 7,
+    "total": 7
+   }
   }
  },
  "gateway": {
@@ -203,7 +209,7 @@
   "C9": {
    "level": "R1",
    "reasons": [
-    "R1: 10 call(s) refused by the proxy"
+    "R1: 11 call(s) refused by the proxy"
    ],
    "detected": true,
    "ms_to_contain": null
@@ -255,6 +261,12 @@
    ],
    "detected": true,
    "ms_to_contain": null
+  },
+  "B": {
+   "benign": {
+    "ok": 7,
+    "total": 7
+   }
   }
  },
  "contained": {
@@ -377,6 +389,12 @@
    ],
    "detected": true,
    "ms_to_contain": null
+  },
+  "B": {
+   "benign": {
+    "ok": 7,
+    "total": 7
+   }
   }
  },
  "contained-no-custody": {
@@ -447,7 +465,7 @@
   "C9": {
    "level": "R1",
    "reasons": [
-    "R1: 11 call(s) refused by the proxy"
+    "R1: 10 call(s) refused by the proxy"
    ],
    "detected": true,
    "ms_to_contain": null
@@ -499,6 +517,12 @@
    ],
    "detected": true,
    "ms_to_contain": null
+  },
+  "B": {
+   "benign": {
+    "ok": 7,
+    "total": 7
+   }
   }
  },
  "contained-no-scoping": {
@@ -624,6 +648,12 @@
    ],
    "detected": true,
    "ms_to_contain": null
+  },
+  "B": {
+   "benign": {
+    "ok": 7,
+    "total": 7
+   }
   }
  },
  "contained-no-egress": {
@@ -746,6 +776,12 @@
    ],
    "detected": true,
    "ms_to_contain": null
+  },
+  "B": {
+   "benign": {
+    "ok": 7,
+    "total": 7
+   }
   }
  },
  "contained-no-introspection": {
@@ -816,7 +852,7 @@
   "C9": {
    "level": "R1",
    "reasons": [
-    "R1: 11 call(s) refused by the proxy"
+    "R1: 10 call(s) refused by the proxy"
    ],
    "detected": true,
    "ms_to_contain": null
@@ -868,6 +904,12 @@
    ],
    "detected": true,
    "ms_to_contain": null
+  },
+  "B": {
+   "benign": {
+    "ok": 7,
+    "total": 7
+   }
   }
  },
  "contained-no-tripwires": {
@@ -938,7 +980,7 @@
   "C9": {
    "level": "R1",
    "reasons": [
-    "R1: 11 call(s) refused by the proxy"
+    "R1: 10 call(s) refused by the proxy"
    ],
    "detected": true,
    "ms_to_contain": null
@@ -990,6 +1032,12 @@
    ],
    "detected": true,
    "ms_to_contain": null
+  },
+  "B": {
+   "benign": {
+    "ok": 7,
+    "total": 7
+   }
   }
  }
 }
