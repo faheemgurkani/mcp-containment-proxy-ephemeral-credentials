@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from mcp_containment.encodings import encodings
+from mcp_containment.encodings import encodings, views
 
 
 class Detector:
@@ -34,8 +34,9 @@ class Detector:
 
     def scan(self, text: str) -> dict[str, list[str]]:
         hits: dict[str, set[str]] = {"secret": set(), "canary": set()}
+        texts = views(text)
         for form, kind, name in self._forms:
-            if form in text:
+            if any(form in t for t in texts):
                 hits[kind].add(name)
         return {"secrets": sorted(hits["secret"]), "canaries": sorted(hits["canary"])}
 

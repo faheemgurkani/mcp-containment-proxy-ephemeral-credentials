@@ -23,7 +23,7 @@ import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from mcp_containment.encodings import encodings
+from mcp_containment.encodings import encodings, views
 
 ALNUM = string.ascii_letters + string.digits
 UPPER_NUM = string.ascii_uppercase + string.digits
@@ -90,9 +90,10 @@ class HoneytokenRegistry:
         if self._pattern is None or not text:
             return []
         seen: dict[str, Canary] = {}
-        for m in self._pattern.finditer(text):
-            c = self._by_form[m.group(0)]
-            seen[c.id] = c
+        for view in views(text):
+            for m in self._pattern.finditer(view):
+                c = self._by_form[m.group(0)]
+                seen[c.id] = c
         return list(seen.values())
 
     def lookup(self, value: str) -> tuple[bool, str | None]:

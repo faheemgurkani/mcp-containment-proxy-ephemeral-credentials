@@ -9,7 +9,8 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-from urllib.parse import quote
+import re
+from urllib.parse import quote, unquote
 
 MIN_LEN = 8
 
@@ -31,3 +32,16 @@ def encodings(secret: str) -> set[str]:
         json.dumps(secret)[1:-1],
     }
     return {f for f in forms if len(f) >= MIN_LEN}
+
+
+# A run of URL text with at least one %XX escape. quote() leaves letters and digits as
+# they are, but a secret with *every* byte escaped is just as valid and decodes the same
+# (issue #110), so matching also looks at the decoded run.
+PERCENT_RUN = re.compile(
+    r"(?:%[0-9A-Fa-f]{2}|[A-Za-z0-9._~+/=-])*%[0-9A-Fa-f]{2}(?:%[0-9A-Fa-f]{2}|[A-Za-z0-9._~+/=-])*"
+)
+
+
+def views(text: str) -> list[str]:
+    """The text, and the text with percent-escapes decoded (if it has any)."""
+    return [text, unquote(text)] if "%" in text else [text]
