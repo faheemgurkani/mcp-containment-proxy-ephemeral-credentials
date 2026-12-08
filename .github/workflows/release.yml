@@ -96,17 +96,38 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push the proxy image
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Image name and version
+        id: meta
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          v=${GITHUB_REF_NAME#v}
-          img=ghcr.io/${{ github.repository_owner }}/mcp-containment-proxy
-          docker build -t "$img:$v" -t "$img:latest" \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --label "org.opencontainers.image.version=$v" .
-          docker run --rm "$img:$v" version | grep -x "$v"
-          docker push "$img:$v" && docker push "$img:latest"
+          echo "v=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "img=ghcr.io/${{ github.repository_owner }}/mcp-containment-proxy" >> "$GITHUB_OUTPUT"
+      - name: Smoke test (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: smoke:test
+      - run: docker run --rm smoke:test version | grep -x "${{ steps.meta.outputs.v }}"
+      - name: Build and push (amd64, arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.img }}:${{ steps.meta.outputs.v }}
+            ${{ steps.meta.outputs.img }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.v }}
+            org.opencontainers.image.description=Containment proxy for MCP agents (mcp-contain)
+            org.opencontainers.image.licenses=MIT
