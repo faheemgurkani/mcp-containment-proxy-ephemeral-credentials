@@ -8,7 +8,7 @@ authors = [{ name = "Muhammad Faheem", email = "faheemgurkani@gmail.com" }]
 keywords = ["mcp", "model-context-protocol", "ai-agent-security", "least-privilege", "ephemeral-credentials", "blast-radius", "containment"]
 requires-python = ">=3.12"
 classifiers = [
-    "Development Status :: 1 - Planning",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
@@ -31,6 +31,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials"
+Documentation = "https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/GUIDE.md"
 Issues = "https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/issues"
 Changelog = "https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/CHANGELOG.md"
 
