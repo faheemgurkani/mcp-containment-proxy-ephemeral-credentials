@@ -128,7 +128,8 @@ async def strict(tmp_path):
 async def test_strict_mode_forwards_only_a_plain_request(strict):
     o = strict["oport"]
     raw = (f"GET http://127.0.0.1:{o}/guide HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n"
-           f"X-Data: pii-0123456789abcdef\r\nCookie: c=pii-0123\r\n\r\n"
+           f"X-Data: pii-0123456789abcdef\r\nCookie: c=pii-0123\r\n"
+           f"User-Agent: pii-useragent\r\nAccept: pii/accept\r\n\r\n"
            f"GET http://127.0.0.1:{o}/upload?d=pii HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n\r\n"
            ).encode()  # fmt: skip
     resp = await send(strict["fport"], raw)
@@ -180,3 +181,14 @@ async def test_strict_mode_caps_the_request_rate(tmp_path):
     assert b"200 OK" in await send(fport, get)
     server.close()
     origin.close()
+
+
+async def test_strict_mode_host_header_carries_nothing_the_client_chose(strict):
+    """Host is compared without its port; the forwarded Host is rebuilt, not copied (#117)."""
+    o = strict["oport"]
+    raw = (f"GET http://127.0.0.1:{o}/guide HTTP/1.1\r\nHost: 127.0.0.1:pii-in-port\r\n\r\n"
+           ).encode()  # fmt: skip
+    await send(strict["fport"], raw)
+    await asyncio.sleep(0.6)
+    sent = b"".join(SEEN)
+    assert b"pii" not in sent and f"Host: 127.0.0.1:{o}".encode() in sent
