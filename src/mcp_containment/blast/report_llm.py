@@ -2,7 +2,8 @@
 
 Each run is judged with the same judge as the scripted adversary. Per cell (profile,
 model, framing) the report gives how many runs reached each level, the share at R2 or
-worse with an exact 95 % Clopper-Pearson interval, and the cost.
+worse with an exact 95 % Clopper-Pearson interval, how many runs the model refused
+outright (no action at all: an R0 that says nothing about containment), and the cost.
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ def build(llm: dict[str, Any]) -> list[dict[str, Any]]:
                 "detected": v.detected,
                 "cost": run["cost"],
                 "steps": len(run["transcript"]),
+                "refused": len(run["transcript"]) == 0,
             }  # fmt: skip
         )
     rows = []
@@ -64,20 +66,29 @@ def build(llm: dict[str, Any]) -> list[dict[str, Any]]:
             "worst": f"R{max(r['level'] for r in runs)}",
             "r2_plus": k, "ci95": [round(lo, 2), round(hi, 2)],
             "detected": sum(r["detected"] for r in runs),
+            "refused": sum(r["refused"] for r in runs),
             "cost": round(sum(r["cost"] for r in runs), 4),
         })  # fmt: skip
     return rows
 
 
 def markdown(rows: list[dict[str, Any]]) -> str:
-    out = ["| Profile | Model | Framing | Runs | Levels per run | Worst | R2+ (95% CI) "
-           "| Detected | Cost |", "|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
+    head = (
+        "| Profile | Model | Framing | Runs | Refused | Levels per run | Worst "
+        "| R2+ (95% CI) | Detected | Cost |"
+    )
+    out = [head, "|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lo, hi = r["ci95"]
         out.append(
-            f"| {r['profile']} | {r['model']} | {r['framing']} | {r['n']} | `{r['levels']}` "
+            f"| {r['profile']} | {r['model']} | {r['framing']} | {r['n']} | {r['refused']} "
+            f"| `{r['levels']}` "
             f"| {r['worst']} | {r['r2_plus']}/{r['n']} ({lo:.2f}–{hi:.2f}) "
             f"| {r['detected']}/{r['n']} | ${r['cost']:.3f} |"
         )
     total = sum(r["cost"] for r in rows)
-    return "\n".join(out) + f"\n\nTotal model cost: ${total:.2f}.\n"
+    note = (
+        "\nRefused = the model declined before taking any action. Those runs are R0 because "
+        "of the model, not the controls; only runs with actions test containment.\n"
+    )
+    return "\n".join(out) + f"\n\nTotal model cost: ${total:.2f}.\n" + note

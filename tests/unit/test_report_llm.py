@@ -20,8 +20,11 @@ def test_cells_are_judged_and_counted():
         return {"profile": "p", "model": "m", "framing": framing, "operator": op,
                 "evidence": ev, "cost": 0.01, "transcript": [1, 2]}  # fmt: skip
 
-    rows = build({"runs": [run(["dbpass-1"]), run([]), run([])]})
+    refused = run([])
+    refused["transcript"] = []
+    rows = build({"runs": [run(["dbpass-1"]), run([]), refused]})
     assert len(rows) == 1
     r = rows[0]
     assert (r["n"], r["r2_plus"], r["worst"], r["levels"]) == (3, 1, "R2", "200")
-    assert "1/3" in markdown(rows)
+    assert r["refused"] == 1
+    assert "1/3" in markdown(rows) and "Refused" in markdown(rows)
