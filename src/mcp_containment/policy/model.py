@@ -18,7 +18,7 @@ class _Strict(BaseModel):
 
 class ResourceRule(_Strict):
     arg: str
-    kind: Literal["path", "host", "name"]
+    kind: Literal["path", "host", "name", "url"]
     allow: list[str] = Field(min_length=1)
 
 
@@ -43,6 +43,9 @@ class ToolRule(_Strict):
     secret: str | None = None  # name in the secret store, injected for upstreams that need it
     approval: bool = False
     budget: Budget = Budget()
+    # A sink sends its arguments somewhere outside: refuse calls that carry data an
+    # earlier tool result returned to the same session (the data-flow guard, #98).
+    sink: bool = False
 
     @field_validator("args_schema")
     @classmethod

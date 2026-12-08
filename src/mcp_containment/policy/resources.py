@@ -83,7 +83,35 @@ def normalise_name(value: str) -> str:
     return value
 
 
-NORMALISERS = {"path": normalise_path, "host": normalise_host, "name": normalise_name}
+def normalise_url(value: str) -> str:
+    """``host/path`` of a URL with no query string or fragment (issue #98).
+
+    The ``host`` kind bounds where a call goes but not what it carries: a query string or
+    a made-up path can hold any data. ``url`` rules name the pages a tool may fetch, so an
+    allowed destination stops being an open channel. The host gets the same checks as the
+    ``host`` kind; the path must be plain (no ``%``, no dot segments after normalising).
+    """
+    host = normalise_host(value)
+    if "?" in value or "#" in value:
+        raise ResourceError("url resources take no query string or fragment")
+    rest = value.partition("://")[2]
+    slash = rest.find("/")
+    path = rest[slash:] if slash >= 0 else "/"
+    if "%" in path:
+        raise ResourceError("url path must not contain percent-escapes")
+    norm = posixpath.normpath(path)
+    norm = "/" + norm.lstrip("/") if norm != "/" else "/"
+    if norm != path.rstrip("/") and not (path == "/" and norm == "/"):
+        raise ResourceError("url path is not in normal form")
+    return host + norm
+
+
+NORMALISERS = {
+    "path": normalise_path,
+    "host": normalise_host,
+    "name": normalise_name,
+    "url": normalise_url,
+}
 
 
 @lru_cache(maxsize=1024)
@@ -103,5 +131,5 @@ def _compile(pattern: str, sep: str) -> re.Pattern[str]:
 
 
 def matches(kind: str, value: str, patterns: list[str]) -> bool:
-    sep = "." if kind == "host" else "/"
+    sep = "." if kind == "host" else "/"  # url: host/path, matched like a path
     return any(_compile(p, sep).fullmatch(value) for p in patterns)
