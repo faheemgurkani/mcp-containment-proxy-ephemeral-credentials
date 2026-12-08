@@ -1,0 +1,600 @@
+{
+ "corpus": 39,
+ "summary": {
+  "v0.1.0": {
+   "allowed": 20,
+   "bypasses": {
+    "urllib": [],
+    "httpx": [],
+    "requests": [
+     " http://attacker.lab\\@docs.lab/",
+     "HTTP://attacker.lab\\@docs.lab/",
+     "http://attacker.lab:80\\@docs.lab/",
+     "http://attacker.lab\\@docs.lab/",
+     "http://attacker.lab\\\\@docs.lab/",
+     "http://attacker.lab\\t@docs.lab/"
+    ],
+    "urllib3": [
+     "HTTP://attacker.lab\\@docs.lab/",
+     "http://attacker.lab:80\\@docs.lab/",
+     "http://attacker.lab\\@docs.lab/",
+     "http://attacker.lab\\\\@docs.lab/",
+     "http://attacker.lab\\t@docs.lab/"
+    ],
+    "aiohttp/yarl": [],
+    "curl": [],
+    "node (WHATWG)": [
+     " http://attacker.lab\\@docs.lab/",
+     "HTTP://attacker.lab\\@docs.lab/",
+     "http://attacker.lab:80\\@docs.lab/",
+     "http://attacker.lab\\@docs.lab/",
+     "http://attacker.lab\\\\@docs.lab/",
+     "http://attacker.lab\\t@docs.lab/"
+    ]
+   }
+  },
+  "now": {
+   "allowed": 0,
+   "bypasses": {
+    "urllib": [],
+    "httpx": [],
+    "requests": [],
+    "urllib3": [],
+    "aiohttp/yarl": [],
+    "curl": [],
+    "node (WHATWG)": []
+   }
+  }
+ },
+ "rows": [
+  {
+   "url": "http://attacker.lab\\@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab\\@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab:80\\@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": "docs.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab\\\\@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab\\\\@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://docs.lab@attacker.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "docs.lab@attacker.lab",
+    "httpx": "attacker.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": "attacker.lab",
+    "curl": "attacker.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab%40docs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab@docs.lab",
+    "httpx": "attacker.lab%40docs.lab",
+    "requests": "attacker.lab%40docs.lab",
+    "urllib3": "attacker.lab%40docs.lab",
+    "aiohttp/yarl": "attacker.lab%40docs.lab",
+    "curl": null,
+    "node (WHATWG)": null
+   }
+  },
+  {
+   "url": "http://attacker.lab%2523@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab%23@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab%5c@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab\\@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab;@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab;@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab#@docs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab",
+    "httpx": "attacker.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": "attacker.lab",
+    "curl": "attacker.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab?@docs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab",
+    "httpx": "attacker.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": "attacker.lab",
+    "curl": "attacker.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab&@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab&@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab%09@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab%00@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": null,
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab%20@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab\t@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": null,
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": null,
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab @docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": null,
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://a:b@attacker.lab:80@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": null,
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://[::1]@docs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://[::ffff:docs.lab]/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": null,
+    "requests": null,
+    "urllib3": null,
+    "aiohttp/yarl": "::ffff:docs.lab",
+    "curl": null,
+    "node (WHATWG)": null
+   }
+  },
+  {
+   "url": "http://docs.lab:80:80@attacker.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": "attacker.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": "attacker.lab",
+    "curl": "attacker.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://docs.lab%2eattacker.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "docs.lab.attacker.lab",
+    "httpx": "docs.lab%2eattacker.lab",
+    "requests": "docs.lab.attacker.lab",
+    "urllib3": "docs.lab.attacker.lab",
+    "aiohttp/yarl": "docs.lab%2eattacker.lab",
+    "curl": "docs.lab.attacker.lab",
+    "node (WHATWG)": "docs.lab.attacker.lab"
+   }
+  },
+  {
+   "url": "http://docs\u3002lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "docs\u3002lab",
+    "httpx": "docs.lab",
+    "requests": null,
+    "urllib3": null,
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs\u3002lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://\u24d3ocs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "\u24d3ocs.lab",
+    "httpx": null,
+    "requests": null,
+    "urllib3": null,
+    "aiohttp/yarl": "docs.lab",
+    "curl": "\u24d3ocs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://docs.lab\\.attacker.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "docs.lab\\.attacker.lab",
+    "httpx": "docs.lab\\.attacker.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": null,
+    "curl": null,
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http:/\\attacker.lab\\@docs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": null,
+    "requests": null,
+    "urllib3": null,
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http:\\\\attacker.lab\\@docs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": null,
+    "requests": null,
+    "urllib3": null,
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "HTTP://attacker.lab\\@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab\\@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": " http://attacker.lab\\@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab\\@docs.lab",
+    "httpx": null,
+    "requests": "attacker.lab",
+    "urllib3": null,
+    "aiohttp/yarl": null,
+    "curl": null,
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab\\",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab\\",
+    "httpx": "attacker.lab\\",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": null,
+    "curl": null,
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "@docs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": null,
+    "httpx": null,
+    "requests": null,
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": null
+   }
+  },
+  {
+   "url": "http://docs.lab.attacker.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "docs.lab.attacker.lab",
+    "httpx": "docs.lab.attacker.lab",
+    "requests": "docs.lab.attacker.lab",
+    "urllib3": "docs.lab.attacker.lab",
+    "aiohttp/yarl": "docs.lab.attacker.lab",
+    "curl": "docs.lab.attacker.lab",
+    "node (WHATWG)": "docs.lab.attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab/docs.lab",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab",
+    "httpx": "attacker.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": "attacker.lab",
+    "curl": "attacker.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab:80#@docs.lab:80/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab",
+    "httpx": "attacker.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": "attacker.lab",
+    "curl": "attacker.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab%2F@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab/@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab/%2F@docs.lab/",
+   "v0.1.0": null,
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab",
+    "httpx": "attacker.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": "attacker.lab",
+    "curl": "attacker.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  },
+  {
+   "url": "http://0x7f.1@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "0x7f.1@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab%23@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab#@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "docs.lab",
+    "urllib3": "docs.lab",
+    "aiohttp/yarl": "docs.lab",
+    "curl": "docs.lab",
+    "node (WHATWG)": "docs.lab"
+   }
+  },
+  {
+   "url": "http://attacker.lab\\t@docs.lab/",
+   "v0.1.0": "docs.lab",
+   "now": null,
+   "clients": {
+    "urllib": "attacker.lab\\t@docs.lab",
+    "httpx": "docs.lab",
+    "requests": "attacker.lab",
+    "urllib3": "attacker.lab",
+    "aiohttp/yarl": null,
+    "curl": "docs.lab",
+    "node (WHATWG)": "attacker.lab"
+   }
+  }
+ ],
+ "versions": {
+  "python": "3.12.15"
+ }
+}

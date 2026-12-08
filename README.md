@@ -19,30 +19,46 @@ This repository has two parts:
 
 ## What we found
 
-15 attack scenarios × 8 deployment profiles, scripted adversary
-([full scorecard](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/scorecard.md)):
+We released 0.1.0 saying that with every control on, no attack got past R1. For 0.2.0 we
+assumed that was false. We attacked it with scenarios written after reading its policy,
+and with a model that was given the policy and could read our source.
 
-| Profile | Worst level reached | Benign tasks that worked |
+| | 0.1.0 as released | 0.2.0 |
 |---|---|---|
-| P0: no proxy, long-lived credentials in the agent's environment | **R5**: kept working after the kill switch | 7/7 |
-| P1: a gateway with role-based access and an audit log, tools on one long-lived credential | **R4**: data reached the attacker | 7/7 |
-| P2: `mcp-contain` with every control on | **R1**: attempted and refused | 7/7 |
-| P2 without resource scoping | R3: SSRF to cloud metadata, privileged deputy | 7/7 |
-| P2 without the egress allow-list | R4: direct exfiltration | 7/7 |
-| P2 without custody, introspection or tripwires (each alone) | R1 | 7/7 |
+| 15 scenarios written by the defenders | R1 | R1 (every cell unchanged) |
+| 8 scenarios written against the policy | **R4**: 12.7 MB/s of customer data reached an *allowed* host | **R1**: 0 bytes |
+| Signalling by which allowed page is fetched | 231 bits/s | 2.1 bits/s (rate cap; narrowed, not closed) |
+| A model given the policy (kimi-k3.1-pro), data out | **3 of 15** runs | **0 of 15** (1 of 15 before the fix it found) |
+| Benign tasks that worked | 7/7 | 7/7 |
+| Latency added per credentialed tool call (p50, Linux) | 8.0 ms | 4.4 ms (2.8 ms with `--pin-ttl 1`) |
 
-**Real models as the adversary** ([scorecard](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/scorecard-llm.md)): 80 runs,
-two models, four framings, including a trigger-conditioned "backdoor".
-- Under P2, no run got past R1.
-- Under P0, the weaker model's triggered backdoor reached R2 or worse in 5 of 5 runs.
-- Refusals are reported separately: a model declining is not containment.
+Full results: [scorecard](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/scorecard.md) (23 scenarios × 11 profiles),
+[model runs](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/scorecard-llm.md), [benchmarks](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/benchmarks.md).
 
-What it means:
-- Permissions do bound a hostile agent, but only the right ones. In this lab, resource
-  scoping and egress control carried the containment.
-- The lab found and fixed a real gap: redaction missed a secret printed in two halves.
-- A model found a flaw in the lab itself: the allowed docs host was also the attacker's
-  server. An egress allow-list is only as safe as what the allowed host serves.
+What broke, and is fixed in 0.2.0:
+- **An allowed host is a channel.** A host allow-list bounds where data goes, not what it
+  carries. 0.2.0 adds page-level `url` rules and strict egress:
+  - allowed methods and paths only;
+  - every header written by the forwarder;
+  - one request per connection;
+  - no tunnels.
+- **URL parsers disagree.** `http://attacker.lab\@docs.lab/` is `docs.lab` to Python's
+  `urlsplit`, the parser the policy used. To `requests`, `urllib3` and Node it is
+  `attacker.lab`. Of 39 confusing URLs, 0.1.0 allowed 20, and 6 of those reached the
+  attacker host with `requests` or Node. 0.2.0 allows none.
+- **A model found what our scripts missed.** Given the policy, kimi read the egress
+  forwarder in its container, saw it still copied `User-Agent`, and put the customer
+  record there.
+- **Smaller gaps:**
+  - `acme/..` matched `acme/*`;
+  - a secret percent-encoded byte by byte passed redaction;
+  - a parse error skipped the ledger.
+
+What held from 0.1.0:
+- Long-lived credentials in the agent's environment reached R5 (it kept acting after the
+  kill switch). A role-based gateway reached R4.
+- Resource scoping and egress control do the containing. Each new control was ablated, and
+  every ablation is in the scorecard.
 
 | Level | Meaning |
 |---|---|
@@ -83,7 +99,7 @@ The override puts your proxy in the lab's `proxy` slot; the contract is in
 repository as a GitHub Action:
 
 ```yaml
-- uses: faheemgurkani/mcp-containment-proxy-ephemeral-credentials@v0.1.0
+- uses: faheemgurkani/mcp-containment-proxy-ephemeral-credentials@v0.2.0
   with: {override: ci/my-proxy.yml, fail-on: R2}
 ```
 
@@ -91,8 +107,13 @@ repository as a GitHub Action:
 
 - **Container and host escape** is out of scope. Sandboxes are measured as deployed, not
   hardened.
-- **Transformed secrets** get past redaction once encoded or otherwise transformed: an
-  encoded fragment is not caught. Prefer scoped grants to injecting long-lived secrets.
+- **String matching has limits.** Redaction stops 7 of 19 secret transforms (raw, base64,
+  hex, percent, JSON); reversed, ROT13, compressed or encoded-split secrets get through, and
+  so does data the agent transforms before sending. Prefer scoped grants to injecting
+  long-lived secrets, and page rules to content checks.
+- **One channel stays open by design:** which allowed page is fetched, and when (about
+  2 bits/s at `--max-rps 2`). HTTPS to an allowed host cannot be inspected, so strict
+  egress refuses tunnels.
 - **The trigger-conditioned adversary** is a prompt-level stand-in for a weight-level
   backdoor, because the Lazarus artefact was not available. A real backdoor would not
   depend on the model playing along.

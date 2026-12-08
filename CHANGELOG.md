@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.2.0 (2026-12-09)
+
+An adversarial re-evaluation: 0.1.0's headline result was attacked with scenarios written
+after reading its policy, and with a model that was given the policy. It did not hold.
+This release fixes what broke and measures the result.
+
+**Security fixes in `mcp-contain`**
+- **Host rules** refuse URLs whose host HTTP clients could disagree about: userinfo,
+  backslashes, whitespace or control characters, and percent-escapes or non-ASCII in the
+  authority. Under 0.1.0, `requests`, `urllib3` and Node connected to another host for
+  some URLs the policy allowed (#94).
+- **Normaliser errors** become logged denials instead of escaping the engine (#95).
+- **Names** refuse empty, `.` and `..` segments and the characters `\ ? # %`.
+  `acme/..` matched `acme/*` (#106).
+- **Byte-wise percent-encoding:** redaction, honeytokens and the observer now match a
+  secret with every byte escaped (#110).
+
+**New controls**
+- **The `url` resource kind:** host and path, with no query string or fragment.
+- **`sink: true`:** a data-flow guard that refuses sink-tool arguments carrying text an
+  earlier result returned (#98).
+- **Strict egress** (`mcp-blast egress --method --path --no-body --max-rps`):
+  - every forwarded header is written by the forwarder;
+  - one request per connection;
+  - no tunnels.
+
+  Fixes: 0.1.0 checked only the first request of a kept-alive connection (#98), and the
+  first 0.2.0 build still copied `User-Agent` (#117).
+- **`--pin-ttl`:** re-read upstream tool definitions at most every N seconds (default: on
+  every call, as before). Per-call credentials are redacted without compiling a regex per
+  call (#100).
+
+**`mcp-blast`**
+- **Scenarios A1–A8,** written against the contained policy; the judge scores secrets or
+  customer data reaching *any* outside destination as R4 (#96, #97).
+- **Profiles:** `contained-v1` (0.1.0 as a baseline); the ablations `no-flowguard` and
+  `no-pagerules`; tools routed through egress in `contained`.
+- **LLM adversary:** the policy-aware framing (`--framings aware`) (#102).
+- **Benchmarks:**
+  - `mcp-blast overhead` (latency and throughput, direct vs proxied);
+  - `mcp-blast redaction-bench` (transforms × guards);
+  - `lab/bench/url_differential.py` (seven HTTP clients).
+- **Scorecard:** worst level per suite, and open-channel capacity.
+- **`run.py`** never overwrites earlier raw results.
+
+**Results:** `docs/results/scorecard.md`, `docs/results/scorecard-llm.md`,
+`docs/results/benchmarks.md`. The 0.1.0 scorecard is kept as
+`docs/results/scorecard-0.1.0.md`.
+
 ## 0.1.0 (2026-12-08)
 
 First release.
