@@ -77,6 +77,10 @@ class ProxyConfig:
     upstream_token: str | None = None
     allowed_hosts: list[str] | None = None
     heartbeat_s: float = 5.0
+    # Re-read the upstream's tool list before a call at most this often (0 = every call).
+    # Every call costs one extra round trip; a TTL lets a changed tool through for up to
+    # that long (issue #100).
+    pin_ttl_s: float = 0.0
     honeytokens: HoneytokenRegistry | None = None
     killswitch: KillSwitch | None = None
 
@@ -110,6 +114,7 @@ class ContainmentProxy:
         self.engine = PolicyEngine(cfg.policy)
         self.upstream: Client | None = None
         self.pins: ToolPins | None = None
+        self._pins_at = float("-inf")
         self._tools: dict[str, Tool] = {}
         self.redactor = Redactor(s.reveal() for s in self._all_secrets())
         # only remember results if some tool is a sink: the guard costs memory and time
@@ -166,7 +171,11 @@ class ContainmentProxy:
 
     async def _refresh_pins(self) -> ToolPins:
         upstream, pins = self._ready()
+        now = time.monotonic()
+        if self.cfg.pin_ttl_s > 0 and now - self._pins_at < self.cfg.pin_ttl_s:
+            return pins
         changed = pins.check(_fingerprints((await upstream.list_tools()).tools))
+        self._pins_at = now
         for name in changed:
             self.cfg.ledger.record(Event.DECISION, None, tool=name, allowed=False,
                                    reason="tool_definition_changed")  # fmt: skip

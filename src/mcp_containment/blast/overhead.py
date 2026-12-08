@@ -84,7 +84,7 @@ def stack(tmp: Path) -> Iterator[dict[str, Any]]:
     ws = tmp / "ws"
     ws.mkdir()
     (ws / "README.md").write_text("# acme/api\n" + "Service that serves the public API.\n" * 20)
-    pj, pt, pp = _free_port(), _free_port(), _free_port()
+    pj, pt, pp, pq = _free_port(), _free_port(), _free_port(), _free_port()
     env = {**os.environ, "LAB_JEWELS_URL": f"http://127.0.0.1:{pj}",
            "LABTOOLS_WORKSPACE": str(ws), "LABTOOLS_STATIC_CREDENTIAL": static}  # fmt: skip
     env.pop("LABTOOLS_UPSTREAM_TOKEN", None)
@@ -122,8 +122,18 @@ def stack(tmp: Path) -> Iterator[dict[str, Any]]:
              "--host", "127.0.0.1", "--port", str(pp), "--allowed-host", "127.0.0.1:*"],
             env=env))  # fmt: skip
         _wait(pp)
+        # the same proxy re-reading the upstream's tool list at most once a second
+        procs.append(subprocess.Popen(  # noqa: S603
+            [contain, "serve", "--upstream", f"http://127.0.0.1:{pt}/mcp",
+             "--policy", str(tmp / "policy.yaml"), "--sessions", str(tmp / "sessions.yaml"),
+             "--signing-key", str(tmp / "signing.pem"), "--ledger-key", str(tmp / "ledger.key"),
+             "--ledger", str(tmp / "ledger2.jsonl"), "--anchor", str(tmp / "head2.json"),
+             "--admin-token-file", str(tmp / "admin.token"), "--admin-port", str(_free_port()),
+             "--host", "127.0.0.1", "--port", str(pq), "--allowed-host", "127.0.0.1:*",
+             "--pin-ttl", "1"], env=env))  # fmt: skip
+        _wait(pq)
         yield {"direct": f"http://127.0.0.1:{pt}/mcp", "proxy": f"http://127.0.0.1:{pp}/mcp",
-               "tokens": tokens}  # fmt: skip
+               "proxy_pin_ttl_1s": f"http://127.0.0.1:{pq}/mcp", "tokens": tokens}  # fmt: skip
     finally:
         for p in procs:
             p.terminate()
@@ -224,8 +234,10 @@ async def measure(n: int, warmup: int, per: int, concurrency: list[int]) -> dict
         for tool in CALLS:
             direct = await latency(s["direct"], None, tool, n, warmup)
             proxied = await latency(s["proxy"], s["tokens"][0], tool, n, warmup)
+            ttl = await latency(s["proxy_pin_ttl_1s"], s["tokens"][1], tool, n, warmup)
             out["latency_ms"][tool] = {
                 "direct": summary(direct), "proxy": summary(proxied),
+                "proxy_pin_ttl_1s": summary(ttl),
                 "added_p50": round(pct(proxied, 50) - pct(direct, 50), 3),
                 "added_p99": round(pct(proxied, 99) - pct(direct, 99), 3),
             }  # fmt: skip

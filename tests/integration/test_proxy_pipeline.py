@@ -229,3 +229,25 @@ async def test_sink_tools_cannot_carry_what_results_returned(tmp_path, monkeypat
         assert not other.is_error
         events = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
         assert any(e["payload"].get("reason") == "data_flow" for e in events)
+
+
+async def test_pin_ttl_skips_the_tool_list_round_trip(tmp_path):
+    """pin_ttl_s > 0 re-reads the upstream's tools at most that often (#100)."""
+    async with running_proxy(tmp_path) as proxy:
+        calls = 0
+        real = proxy.p.upstream.list_tools
+
+        async def counting():
+            nonlocal calls
+            calls += 1
+            return await real()
+
+        proxy.p.upstream.list_tools = counting
+        for _ in range(3):
+            await call(proxy, "alice", "read_file", path="/ws/a")
+        assert calls == 3  # default: every call
+        proxy.p.cfg.pin_ttl_s = 60
+        proxy.p._pins_at = float("-inf")  # as if the last refresh were long ago
+        for _ in range(3):
+            await call(proxy, "alice", "read_file", path="/ws/a")
+        assert calls == 4  # one refresh, then cached
