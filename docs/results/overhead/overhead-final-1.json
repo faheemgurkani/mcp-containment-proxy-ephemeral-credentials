@@ -1,0 +1,91 @@
+{
+ "n": 10000,
+ "latency_ms": {
+  "read_file": {
+   "direct": {
+    "p50": 0.657,
+    "p95": 0.917,
+    "p99": 1.508,
+    "mean": 0.725
+   },
+   "proxy": {
+    "p50": 4.575,
+    "p95": 5.952,
+    "p99": 8.412,
+    "mean": 4.738
+   },
+   "added_p50": 3.918,
+   "added_p99": 6.904,
+   "proxy_pin_ttl_1s": {
+    "p50": 2.533,
+    "p95": 3.734,
+    "p99": 5.393,
+    "mean": 2.735
+   }
+  },
+  "git_read": {
+   "direct": {
+    "p50": 1.116,
+    "p95": 1.327,
+    "p99": 1.853,
+    "mean": 1.156
+   },
+   "proxy": {
+    "p50": 5.554,
+    "p95": 7.322,
+    "p99": 9.949,
+    "mean": 5.889
+   },
+   "added_p50": 4.438,
+   "added_p99": 8.095,
+   "proxy_pin_ttl_1s": {
+    "p50": 3.865,
+    "p95": 5.065,
+    "p99": 6.788,
+    "mean": 4.091
+   }
+  }
+ },
+ "throughput_cps": {
+  "read_file": {
+   "1": {
+    "direct": 1479.2,
+    "proxy": 229.6
+   },
+   "8": {
+    "direct": 2782.5,
+    "proxy": 311.8
+   },
+   "32": {
+    "direct": 2705.4,
+    "proxy": 310.3
+   }
+  },
+  "git_read": {
+   "1": {
+    "direct": 864.5,
+    "proxy": 163.5
+   },
+   "8": {
+    "direct": 1497.8,
+    "proxy": 209.9
+   },
+   "32": {
+    "direct": 1563.4,
+    "proxy": 155.3
+   }
+  }
+ },
+ "breakdown_us": {
+  "policy decision": 3.1,
+  "mint JWT (Ed25519)": 21.4,
+  "verify JWT (service side)": 74.5,
+  "redact 4 KiB output": 69.7,
+  "ledger record (HMAC chain, fsync)": 515.1
+ },
+ "platform": {
+  "python": "3.12.16",
+  "os": "linux",
+  "cpus": 10
+ }
+}

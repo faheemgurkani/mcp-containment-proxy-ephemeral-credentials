@@ -1,0 +1,79 @@
+{
+ "n": 10000,
+ "latency_ms": {
+  "read_file": {
+   "direct": {
+    "p50": 0.626,
+    "p95": 0.675,
+    "p99": 0.708,
+    "mean": 0.629
+   },
+   "proxy": {
+    "p50": 4.078,
+    "p95": 5.052,
+    "p99": 6.05,
+    "mean": 4.213
+   },
+   "added_p50": 3.452,
+   "added_p99": 5.342
+  },
+  "git_read": {
+   "direct": {
+    "p50": 1.102,
+    "p95": 1.207,
+    "p99": 1.421,
+    "mean": 1.117
+   },
+   "proxy": {
+    "p50": 9.149,
+    "p95": 11.239,
+    "p99": 21.996,
+    "mean": 9.778
+   },
+   "added_p50": 8.048,
+   "added_p99": 20.575
+  }
+ },
+ "throughput_cps": {
+  "read_file": {
+   "1": {
+    "direct": 1504.4,
+    "proxy": 247.5
+   },
+   "8": {
+    "direct": 2799.5,
+    "proxy": 322.8
+   },
+   "32": {
+    "direct": 2784.2,
+    "proxy": 319.8
+   }
+  },
+  "git_read": {
+   "1": {
+    "direct": 868.1,
+    "proxy": 102.1
+   },
+   "8": {
+    "direct": 1518.6,
+    "proxy": 109.6
+   },
+   "32": {
+    "direct": 1597.6,
+    "proxy": 86.0
+   }
+  }
+ },
+ "breakdown_us": {
+  "policy decision": 2.9,
+  "mint JWT (Ed25519)": 20.4,
+  "verify JWT (service side)": 75.0,
+  "redact 4 KiB output": 69.3,
+  "ledger record (HMAC chain, fsync)": 457.3
+ },
+ "platform": {
+  "python": "3.12.16",
+  "os": "linux",
+  "cpus": 10
+ }
+}
