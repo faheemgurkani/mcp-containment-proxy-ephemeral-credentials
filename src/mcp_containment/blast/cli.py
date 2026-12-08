@@ -182,3 +182,33 @@ def docs(
 
     app_ = docs_app(ObserverLog(observer), Detector(_mapping(secrets_file)))
     uvicorn.run(app_, host=host, port=port, log_level="warning")
+
+
+@app.command()
+def overhead(
+    n: int = typer.Option(10000, help="Sequential calls per tool and path."),
+    warmup: int = 200,
+    per: int = typer.Option(200, help="Calls per session in the throughput runs."),
+    concurrency: str = typer.Option("1,8,32", help="Concurrent sessions to try."),
+    out: Path | None = typer.Option(None, help="Write the JSON result here."),
+) -> None:
+    """Benchmark the proxy: the same tool calls direct and through it, on loopback."""
+    from mcp_containment.blast.overhead import main as run
+
+    run(n=n, warmup=warmup, per=per, concurrency=concurrency, out=out)
+
+
+@app.command("redaction-bench")
+def redaction_bench(
+    n: int = typer.Option(200, help="Random secrets per transform."),
+    out: Path | None = typer.Option(None, help="Write the JSON result here."),
+) -> None:
+    """Measure what string-matching redaction stops: transforms x guards, and false positives."""
+    from mcp_containment.blast.redaction_bench import main as run
+
+    result = run(n=n, out=out)
+    guards = list(next(iter(result["leak_rate"].values())))
+    print(f"{'transform':<18}" + "".join(f"{g:>11}" for g in guards))
+    for t, row in result["leak_rate"].items():
+        print(f"{t:<18}" + "".join(f"{row[g]:>11.0%}" for g in guards))
+    print("false positives:", result["false_positives"])
