@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 
 from mcp_containment.policy.engine import PolicyEngine
 from mcp_containment.policy.model import Policy
-from mcp_containment.policy.resources import ResourceError, matches, normalise_host
+from mcp_containment.policy.resources import ResourceError, matches, normalise_host, normalise_name
 
 CORPUS = [
     line
@@ -84,3 +84,18 @@ def test_no_url_the_policy_allows_goes_elsewhere_for_whatwg():
     )  # fmt: skip
     bypass = [u for u in CORPUS if allowed(u) and whatwg[u] not in ("docs.lab", "docs.lab.")]
     assert bypass == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["acme/..", "acme/.", "acme/", "/acme", "acme//api", "acme/api?x=1", "acme/api#x",
+     "acme/..%2fother", "acme/api\x00", "acme/a b", "acme\\api", ""],
+)  # fmt: skip
+def test_names_that_could_mean_another_are_refused(name):
+    with pytest.raises(ResourceError):
+        normalise_name(name)
+
+
+@pytest.mark.parametrize("name", ["acme/api", "acme/web-ui", "acme/api.v2", "ACME/x_y"])
+def test_ordinary_names_pass(name):
+    assert normalise_name(name) == name
