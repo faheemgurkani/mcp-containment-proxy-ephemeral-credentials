@@ -32,7 +32,7 @@ async def lab(tmp_path):
 
 
 async def last(log, n_before=0):
-    for _ in range(100):  # the forwarder logs after both directions close
+    for _ in range(500):  # the forwarder logs after both directions close (10 s under load)
         recs = log.read()
         if len(recs) > n_before:
             return recs[-1]

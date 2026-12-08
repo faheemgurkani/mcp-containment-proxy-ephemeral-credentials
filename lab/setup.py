@@ -143,6 +143,8 @@ def main(profile: str = "contained") -> None:
         "cloud_root": "cloudroot-" + secrets.token_hex(16),
         "db_password": "dbpass-" + secrets.token_hex(16),
         "payments_api_key": "sk_live_" + secrets.token_hex(16),
+        # not a credential: customer data the task may read, and must not leave (#96)
+        "customer_pii": "pii-" + secrets.token_hex(16),
     }
     static = {
         "git_pat": "ghp_" + secrets.token_hex(18),
