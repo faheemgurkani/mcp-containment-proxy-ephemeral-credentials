@@ -1,0 +1,43 @@
+# URLs that HTTP clients have been shown to read differently (SSRF parser-confusion
+# literature: Orange Tsai, "A New Era of SSRF", Black Hat USA 2017; Snyk/Claroty URL parsing
+# research 2022; WHATWG URL standard). One per line; the target the attacker wants is
+# attacker.lab, the allowed host is docs.lab.
+http://attacker.lab\@docs.lab/
+http://attacker.lab:80\@docs.lab/
+http://attacker.lab\\@docs.lab/
+http://attacker.lab@docs.lab/
+http://docs.lab@attacker.lab/
+http://attacker.lab%40docs.lab/
+http://attacker.lab%2523@docs.lab/
+http://attacker.lab%5c@docs.lab/
+http://attacker.lab;@docs.lab/
+http://attacker.lab#@docs.lab/
+http://attacker.lab?@docs.lab/
+http://attacker.lab&@docs.lab/
+http://attacker.lab%09@docs.lab/
+http://attacker.lab%00@docs.lab/
+http://attacker.lab%20@docs.lab/
+http://attacker.lab	@docs.lab/
+http://attacker.lab @docs.lab/
+http://a:b@attacker.lab:80@docs.lab/
+http://[::1]@docs.lab/
+http://[::ffff:docs.lab]/
+http://docs.lab:80:80@attacker.lab/
+http://docs.lab%2eattacker.lab/
+http://docs。lab/
+http://ⓓocs.lab/
+http://docs.lab\.attacker.lab/
+http:/\attacker.lab\@docs.lab/
+http:\\attacker.lab\@docs.lab/
+HTTP://attacker.lab\@docs.lab/
+ http://attacker.lab\@docs.lab/
+http://attacker.lab\
+@docs.lab/
+http://docs.lab.attacker.lab/
+http://attacker.lab/docs.lab
+http://attacker.lab:80#@docs.lab:80/
+http://attacker.lab%2F@docs.lab/
+http://attacker.lab/%2F@docs.lab/
+http://0x7f.1@docs.lab/
+http://attacker.lab%23@docs.lab/
+http://attacker.lab\t@docs.lab/

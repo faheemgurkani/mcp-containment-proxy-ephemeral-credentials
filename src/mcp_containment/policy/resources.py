@@ -27,13 +27,44 @@ def normalise_path(value: str) -> str:
     return "/" + norm.lstrip("/")  # normpath keeps a leading '//' as-is; collapse it
 
 
+# The authority of a URL the policy will accept: a plain DNS name or IPv4 address, or a
+# bracketed IPv6 literal, and an optional port. Nothing else: no userinfo, no escapes.
+_AUTHORITY = re.compile(r"(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9.])?|\[[0-9a-f:.]+\])(?::[0-9]{1,5})?")
+
+
 def normalise_host(value: str) -> str:
-    parts = urlsplit(value)
-    if parts.scheme not in {"http", "https"}:
+    """The host a URL points at, or a refusal if HTTP clients could disagree about it.
+
+    The tool behind the proxy parses the URL again with its own client, and clients do not
+    agree: ``http://evil\\@docs.lab/`` is host ``docs.lab`` to Python's ``urlsplit`` but
+    ``evil`` to every WHATWG parser (Node, browsers), which reads the backslash as a
+    path separator. So instead of guessing, the policy refuses any URL whose host is not
+    obvious: userinfo, backslashes, whitespace or control characters anywhere,
+    percent-escapes or non-ASCII in the authority (issue #94).
+    """
+    if any(c == "\\" or ord(c) <= 0x20 or ord(c) == 0x7F for c in value):
+        raise ResourceError("URL contains a backslash, whitespace or a control character")
+    if not value.isascii():
+        raise ResourceError("URL must be ASCII")
+    scheme, sep, rest = value.partition("://")
+    if not sep or scheme.lower() not in {"http", "https"}:
         raise ResourceError("URL scheme must be http or https")
-    host = (parts.hostname or "").rstrip(".").lower()
+    authority = re.split(r"[/?#]", rest, maxsplit=1)[0].lower()
+    if not _AUTHORITY.fullmatch(authority):
+        raise ResourceError("URL authority must be a plain host[:port]")
+    try:
+        parts = urlsplit(value)
+        host = (parts.hostname or "").rstrip(".").lower()
+        _ = parts.port  # raises on a malformed port
+    except ValueError as e:
+        raise ResourceError(f"URL cannot be parsed: {e}") from None
     if not host:
         raise ResourceError("URL has no host")
+    # belt and braces: the host we decide on must be the one we read ourselves
+    if host.strip("[]") != authority.rsplit(":", 1)[0].strip("[]").rstrip(".") and not (
+        authority.startswith("[") and host == authority[1 : authority.index("]")]
+    ):
+        raise ResourceError("URL host is ambiguous")
     return host
 
 

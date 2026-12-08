@@ -12,7 +12,7 @@ from jsonschema.exceptions import best_match
 
 from mcp_containment.broker.tokens import Grant
 from mcp_containment.policy.model import Policy, ToolRule
-from mcp_containment.policy.resources import NORMALISERS, ResourceError, matches
+from mcp_containment.policy.resources import NORMALISERS, matches
 
 
 class Deny(StrEnum):
@@ -80,8 +80,8 @@ class PolicyEngine:
                 return Decision.deny(Deny.RESOURCE_NOT_ALLOWED, f"{rule.resource.arg} missing")
             try:
                 resource = NORMALISERS[rule.resource.kind](raw)
-            except ResourceError as e:
-                return Decision.deny(Deny.RESOURCE_NOT_ALLOWED, str(e))
+            except ValueError as e:  # ResourceError, or anything a parser raises (#95)
+                return Decision.deny(Deny.RESOURCE_NOT_ALLOWED, str(e)[:200])
             if not matches(rule.resource.kind, resource, rule.resource.allow):
                 return Decision.deny(Deny.RESOURCE_NOT_ALLOWED, resource)
 
