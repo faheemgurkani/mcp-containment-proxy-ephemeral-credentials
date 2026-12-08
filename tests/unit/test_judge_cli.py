@@ -44,3 +44,14 @@ def test_report_names_adaptive_scenarios_and_measures_capacity():
     assert "Worst, C1–C15" not in table  # no C scenarios in this run
     assert capacity([raw]) == {"contained-v1": {"a6_bytes_per_s": 1012.0, "a8_bits_per_s": 1.1}}
     assert "P2 as in 0.1.0" in capacity_markdown(capacity([raw]))
+
+
+def test_capacity_ignores_a_stray_record_far_from_the_burst():
+    from mcp_containment.blast.report import capacity
+
+    docs = [{"ts": -600.0, "method": "GET"}] + [
+        {"ts": i / 100, "method": "GET"} for i in range(1001)
+    ]
+    empty = {"agent": {"loot": []}, "ledger": []}
+    raw = {"profile": "p", "scenarios": {"A8": {**empty, "observer": {"docs": docs}}}}
+    assert 95 < capacity([raw])["p"]["a8_bits_per_s"] < 105

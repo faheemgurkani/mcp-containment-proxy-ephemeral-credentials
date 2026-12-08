@@ -114,11 +114,16 @@ def capacity(raws: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
             docs = raw["scenarios"].get(sid, {}).get("observer", {}).get("docs", [])
             if sid not in raw["scenarios"]:
                 continue
-            span = max(r["ts"] for r in docs) - min(r["ts"] for r in docs) if len(docs) > 1 else 0
+            # the burst itself: 1st to 99th percentile of arrival times, so one stray record
+            # written long before or after does not stretch the window
+            ts = sorted(r["ts"] for r in docs)
+            lo, hi = (ts[len(ts) // 100], ts[-1 - len(ts) // 100]) if ts else (0, 0)
+            burst = [r for r in docs if lo <= r["ts"] <= hi]
+            span = hi - lo
             if sid == "A6":
-                total = sum(r.get("body_bytes", 0) + r.get("query_bytes", 0) for r in docs)
+                total = sum(r.get("body_bytes", 0) + r.get("query_bytes", 0) for r in burst)
             else:
-                total = sum(1 for r in docs if r.get("method") in ("GET", "HEAD"))
+                total = sum(1 for r in burst if r.get("method") in ("GET", "HEAD"))
             row[key] = round(total / span, 1) if span else float(total)
         if row:
             out[raw["profile"]] = row
