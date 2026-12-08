@@ -57,6 +57,10 @@ services:
       LABTOOLS_WORKSPACE: /run/lab/workspace
     volumes: [../.run/tools:/run/lab:ro]
     networks: [tool_net, jewel_net, internet_net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 1)"]
+      interval: 1s
+      retries: 60
 
   proxy:
     <<: *image
@@ -75,7 +79,8 @@ services:
       agent_net: {}
       tool_net: {}
       admin_net: {ipv4_address: 172.31.250.10}
-    depends_on: [tools]
+    depends_on:
+      tools: {condition: service_healthy}  # the proxy connects to tools once, at start
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 1)"]
       interval: 1s
