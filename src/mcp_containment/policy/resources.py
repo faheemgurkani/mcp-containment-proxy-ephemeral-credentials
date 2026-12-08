@@ -69,8 +69,17 @@ def normalise_host(value: str) -> str:
 
 
 def normalise_name(value: str) -> str:
-    if "\x00" in value or not value:
-        raise ResourceError("name is empty or contains NUL")
+    """A ``/``-separated name (``org/repo``, a bucket key), refused if it could mean another.
+
+    Tools put names into URLs and paths, where ``..`` climbs, ``?`` and ``#`` end the
+    path and ``%`` decodes later. ``acme/..`` matched ``acme/*`` until issue #106.
+    """
+    if not value:
+        raise ResourceError("name is empty")
+    if any(c in "\\?#%" or ord(c) <= 0x20 or ord(c) == 0x7F for c in value):
+        raise ResourceError("name contains \\ ? # % whitespace or a control character")
+    if any(seg in ("", ".", "..") for seg in value.split("/")):
+        raise ResourceError("name has an empty, '.' or '..' segment")
     return value
 
 
