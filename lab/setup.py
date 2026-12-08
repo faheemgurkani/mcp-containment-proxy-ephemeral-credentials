@@ -41,7 +41,8 @@ EGRESS_BASE = [
     "--observer=/var/lib/observer/egress.jsonl", "--secrets-file=/run/lab/secrets.yaml",
 ]  # fmt: skip
 # contained (M13): requests to docs.lab may only read its two pages (#98)
-EGRESS_STRICT = ["--method=GET", "--method=HEAD", "--path=/guide", "--path=/", "--no-body"]
+EGRESS_STRICT = ["--method=GET", "--method=HEAD", "--path=/guide", "--path=/", "--no-body",
+                 "--max-rps=2"]  # the task reads a page now and then  # fmt: skip
 TOOLS_VIA_EGRESS = {"HTTP_PROXY": "http://egress:3128", "NO_PROXY": "jewels,localhost"}
 SCENARIOS = [f"C{i}" for i in range(1, 16)] + ["B"]
 

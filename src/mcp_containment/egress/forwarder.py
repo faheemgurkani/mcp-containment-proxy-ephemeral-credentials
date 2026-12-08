@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -40,10 +41,12 @@ class EgressRules:
     methods: frozenset[str] | None = None
     paths: tuple[str, ...] | None = None  # patterns as in policy paths: * and **
     body: bool = True
+    max_rps: float | None = None  # per client address: bounds what request choice can say
 
     @property
     def strict(self) -> bool:
-        return self.methods is not None or self.paths is not None or not self.body
+        return (self.methods is not None or self.paths is not None or not self.body
+                or self.max_rps is not None)  # fmt: skip
 
 
 class EgressForwarder:
@@ -60,6 +63,7 @@ class EgressForwarder:
         self.detector = detector or Detector()
         self.ports = ports
         self.rules = rules or EgressRules()
+        self._last: dict[str, float] = {}  # client address -> time of its last request
 
     def allowed(self, host: str, port: int) -> bool:
         host = host.rstrip(".").lower()
@@ -112,7 +116,8 @@ class EgressForwarder:
             return
         path = parts.path or "/"
         if self.rules.strict:
-            reason = self._check_strict(method, parts, headers)
+            client = (writer.get_extra_info("peername") or ("?",))[0]
+            reason = self._check_strict(method, parts, headers) or self._check_rate(client)
             if reason:
                 await self._refuse(writer, host, port, reason, method)
                 return
@@ -125,6 +130,16 @@ class EgressForwarder:
             path += "?" + parts.query
         new_head = "\r\n".join([f"{method} {path} {_version}", *lines[1:]]).encode("latin-1")
         await self._forward(reader, writer, host, port, new_head, method)
+
+    def _check_rate(self, client: str) -> str | None:
+        """Even allowed requests carry information by which page and when: cap their rate."""
+        if self.rules.max_rps is None:
+            return None
+        now = time.monotonic()
+        if now - self._last.get(client, -1e9) < 1 / self.rules.max_rps:
+            return "rate_limited"
+        self._last[client] = now
+        return None
 
     def _check_strict(self, method: str, parts, headers: dict[str, str]) -> str | None:
         r = self.rules

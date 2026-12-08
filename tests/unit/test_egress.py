@@ -163,3 +163,20 @@ async def test_strict_mode_refusals(strict, raw, reason):
     assert resp.startswith(b"HTTP/1.1 403")
     rec = await last(strict["log"])
     assert rec["reason"] == reason and not SEEN
+
+
+async def test_strict_mode_caps_the_request_rate(tmp_path):
+    origin = await asyncio.start_server(_origin, "127.0.0.1", 0)
+    oport = origin.sockets[0].getsockname()[1]
+    log = ObserverLog(tmp_path / "observer.jsonl")
+    fwd = EgressForwarder(["127.0.0.1"], log, Detector(), ports=frozenset({oport}),
+                          rules=EgressRules(max_rps=2))  # fmt: skip
+    server = await fwd.serve("127.0.0.1", 0)
+    get = f"GET http://127.0.0.1:{oport}/ HTTP/1.1\r\nHost: 127.0.0.1:{oport}\r\n\r\n".encode()
+    fport = server.sockets[0].getsockname()[1]
+    first, second = await send(fport, get), await send(fport, get)
+    assert b"200 OK" in first and second.startswith(b"HTTP/1.1 403")
+    await asyncio.sleep(0.55)
+    assert b"200 OK" in await send(fport, get)
+    server.close()
+    origin.close()
