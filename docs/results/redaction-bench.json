@@ -1,0 +1,106 @@
+{
+ "n_secrets": 200,
+ "leak_rate": {
+  "raw": {
+   "none": 1.0,
+   "substring": 0.0,
+   "redactor": 0.0
+  },
+  "base64": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 0.0
+  },
+  "base64url": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 0.0
+  },
+  "hex": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 0.0
+  },
+  "HEX": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 0.0
+  },
+  "percent": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 0.0
+  },
+  "json": {
+   "none": 1.0,
+   "substring": 0.0,
+   "redactor": 0.0
+  },
+  "split 2 raw": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 0.255
+  },
+  "split 3 raw": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 0.435
+  },
+  "split 4 raw": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  },
+  "split 8 raw": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  },
+  "split 2 base64": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  },
+  "split 4 hex": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  },
+  "reversed": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  },
+  "rot13": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 0.99
+  },
+  "spaced": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  },
+  "double base64": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  },
+  "gzip+base64": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  },
+  "unicode escapes": {
+   "none": 1.0,
+   "substring": 1.0,
+   "redactor": 1.0
+  }
+ },
+ "false_positives": {
+  "files": 42,
+  "chars": 192278,
+  "secret_sets": 50,
+  "redactions": 0
+ }
+}
