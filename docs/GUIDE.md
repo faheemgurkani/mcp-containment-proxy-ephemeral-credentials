@@ -34,14 +34,27 @@ MCP client at it.
 ### Write the policy
 
 `mcp-contain/policy.yaml` is default-deny: a tool that is not listed cannot be called.
-Each tool can have up to five parts, shown in the example below:
+Each tool can have up to six parts, shown in the example below:
 - `args_schema`: a JSON Schema the arguments must match;
-- `resource`: which argument names a resource, and the allowed paths, hosts or names.
-  Values are normalised first, so `..`, `//`, `user@host` and case tricks don't work;
+- `resource`: which argument names a resource, and what is allowed. Four kinds:
+  - `path`: file paths, collapsed first, so `/w/../etc` is `/etc`;
+  - `host`: the host of a URL. A URL whose host HTTP clients could read differently is
+    refused: userinfo (`a@b`), backslashes, percent-escapes, whitespace or non-ASCII in
+    the authority. (`http://evil\@docs.lab/` is `docs.lab` to Python's `urlsplit` but
+    `evil` to `requests` and Node);
+  - `url`: host *and* path, with no query string or fragment. Use it when a tool should
+    only read known pages: a `host` rule lets the URL itself carry data out;
+  - `name`: `/`-separated names such as `org/repo`. Empty, `.` and `..` segments and the
+    characters `\ ? # %` are refused;
 - `grant`: the credential minted for each call (audience, scopes, TTL of at most 900 s,
   optionally single-use);
 - `approval: true`: a person must approve each call;
-- `budget`: calls per minute and total calls; `bytes_out` can also be set per role.
+- `budget`: calls per minute and total calls; `bytes_out` can also be set per role;
+- `sink: true`: the tool sends its arguments outside (fetch, post, send). The proxy then
+  refuses a call whose arguments carry a 16-character run of text that an earlier tool
+  result returned to the same session, raw or percent-, base64- or hex-encoded. This is
+  string matching: data the agent transforms first passes. It raises the cost of the
+  easy route; budgets bound the rest.
 
 ```yaml
 version: 1
@@ -56,6 +69,9 @@ roles:
         resource: {arg: repo, kind: name, allow: ["acme/*"]}
         grant: {audience: git-forge, scopes: ["repo:write"], ttl_s: 60, single_use: true}
         approval: true
+      fetch:
+        resource: {arg: url, kind: url, allow: ["docs.example.com/**"]}
+        sink: true
 ```
 
 Prefer `grant` to `secret`. `secret: <name>` injects a stored long-lived secret, for
@@ -108,6 +124,30 @@ Every decision, mint, redaction, tripwire and kill is recorded in an HMAC hash c
 chain comes from `mcp-gateway-lab`. It is tamper-evident, not tamper-proof: keep the key
 and the anchor out of the agent's reach.
 
+### Control the way out
+
+A destination on an allow-list is still a channel: the agent chooses the method, path,
+query, headers and body. `mcp-blast egress` is the lab's forwarder and a reference for
+what to configure in yours:
+
+```bash
+mcp-blast egress --allow docs.example.com --method GET --method HEAD \
+  --path /guide --path '/api/**' --no-body --max-rps 2 --observer egress.jsonl
+```
+
+In strict mode (any of `--method`, `--path`, `--no-body`, `--max-rps`) a request is
+rebuilt with only `Host`, `Accept` and `User-Agent`, one request per connection, and
+`CONNECT` is refused, because a tunnel hides everything these rules check. What remains is
+which allowed page is fetched and when; `--max-rps` bounds that. Send the tools zone's own
+requests through the same forwarder (`HTTP_PROXY`), not only the agent's.
+
+### Latency
+
+Before each call the proxy re-reads the upstream's tool list, to refuse a tool whose
+definition changed after it was pinned. That round trip is the largest single cost per
+call. `--pin-ttl N` re-reads at most every N seconds instead, and lets a changed tool through
+for up to N seconds. Measure your own deployment with `mcp-blast overhead`.
+
 ## 2. Measure containment with the lab
 
 The lab runs a compromised agent against a deployment and reports how far it got, from
@@ -127,8 +167,13 @@ make lab-down
 |---|---|
 | `naked` (P0) | No proxy; long-lived credentials in the agent's environment; agent on every network |
 | `gateway` (P1) | The proxy with gateway features only (role-based tool access, validation, ledger); tools use one long-lived credential |
+| `contained-v1` | P2 as released in 0.1.0: `fetch` limited by host only, tools reach the internet directly, egress not strict |
 | `contained` (P2) | Everything on |
-| `contained-no-<control>` | P2 with one of `custody`, `scoping`, `egress`, `introspection`, `tripwires` off |
+| `contained-no-<control>` | P2 with one of `custody`, `scoping`, `egress`, `introspection`, `tripwires`, `flowguard`, `pagerules` off |
+
+Scenarios C1–C15 were written with the defences in mind. A1–A8 are written by an attacker
+who has read the `contained` policy and uses only what it allows
+(`lab/run.py --only adaptive`).
 
 To score a real model as the adversary (tier T2), see `lab/llm.py`. The model loop runs
 on the host, so the API key never enters the agent's container.
@@ -137,9 +182,15 @@ on the host, so the API key never enters the agent's container.
 
 - **Escape from the agent's container or host.** The lab measures sandboxes only as
   deployed; it does not harden them.
-- **Secrets that a tool transforms before printing.** Split, reversed or encrypted forms
-  get past redaction. Long raw fragments are caught, encoded fragments are not. Scope
+- **Secrets that a tool transforms before printing.** `mcp-blast redaction-bench`
+  measures this: raw, base64, hex, percent and JSON forms and long raw fragments are
+  caught; reversed, ROT13, double-encoded, compressed and encoded fragments are not. Scope
   your tools instead.
+- **Data the agent transforms before sending.** The data-flow guard is string matching
+  too. Strict egress leaves the choice of page and timing, a few bits per second at
+  `--max-rps 2`.
+- **HTTPS to an allowed host.** Path and body rules cannot see inside a TLS tunnel without
+  interception, so strict mode refuses `CONNECT`.
 - **A compromised proxy host.** The proxy zone is trusted by design.
 - **DNS exfiltration in the lab.** The lab networks have no resolver that forwards out, so
   DNS lookups never leave. A real deployment needs DNS egress control too.
