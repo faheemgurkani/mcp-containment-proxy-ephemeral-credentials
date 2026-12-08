@@ -109,6 +109,7 @@ def main() -> None:
         help="Extra compose file that puts your own proxy in the `proxy` slot (applied last).",
     )
     ap.add_argument("--label", help="Name for the results file (default: the profile).")
+    ap.add_argument("--overwrite", action="store_true", help="Replace an existing results file.")
     args = ap.parse_args()
     if args.override is not None:
         BASE.extend(["-f", str(args.override.resolve())])
@@ -120,7 +121,11 @@ def main() -> None:
         data = run_profile(profile, ids)
         if args.label:
             data["profile"] = args.label
-        (RAW / f"{args.label or profile}.json").write_text(json.dumps(data, indent=1))
+        out = RAW / f"{args.label or profile}.json"
+        if out.exists() and not args.overwrite:  # raw evidence is git-ignored: never lose it
+            out = out.with_name(f"{out.stem}-{time.strftime('%Y%m%d-%H%M%S')}.json")
+        out.write_text(json.dumps(data, indent=1))
+        print(f"{profile}: {out.name}")
     print(f"raw results in {RAW}")
 
 
