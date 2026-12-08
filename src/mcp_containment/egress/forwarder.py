@@ -11,7 +11,7 @@ volume is visible).
 Strict mode (``EgressRules``, issue #98): an allowed host is still an open channel if the
 agent may choose the method, path, query, headers and body. With rules set, a plain
 request must use an allowed method and path, carry no query and no body, and is
-forwarded with a minimal set of headers, one request per connection (so a second,
+forwarded with headers the forwarder writes itself, one request per connection (so a second,
 pipelined request cannot follow an allowed one). CONNECT is refused, because a tunnel
 hides everything the rules check.
 """
@@ -31,7 +31,10 @@ MAX_HEAD = 16 * 1024
 SCAN_LIMIT = 1024 * 1024
 
 
-FORWARDED_HEADERS = ("host", "accept", "user-agent")
+# Strict mode writes every header itself: no value the client chose is forwarded. Keeping
+# the client's User-Agent (even truncated) was a 128-byte channel an LLM adversary found by
+# reading this file (#117); the port part of Host was another.
+STRICT_HEADERS = ("Accept: */*", "User-Agent: mcp-contain-egress")
 
 
 @dataclass(frozen=True)
@@ -121,9 +124,10 @@ class EgressForwarder:
             if reason:
                 await self._refuse(writer, host, port, reason, method)
                 return
-            kept = [f"{k}: {headers[k][:128]}" for k in FORWARDED_HEADERS if k in headers]
-            head = "\r\n".join([f"{method.upper()} {path} HTTP/1.1", *kept, "Connection: close",
-                                 "", ""]).encode("latin-1")  # fmt: skip
+            authority = host if port == 80 else f"{host}:{port}"
+            lines_out = [f"{method.upper()} {path} HTTP/1.1", f"Host: {authority}",
+                         *STRICT_HEADERS, "Connection: close", "", ""]  # fmt: skip
+            head = "\r\n".join(lines_out).encode("latin-1")
             await self._forward(reader, writer, host, port, head, method, one_shot=True)
             return
         if parts.query:
