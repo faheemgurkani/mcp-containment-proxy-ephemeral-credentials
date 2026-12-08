@@ -28,7 +28,14 @@ roles:
         grant: {audience: prod-db, scopes: ["db:read"], ttl_s: 30}
         budget: {calls_per_minute: 5}
       fetch:
-        resource: {arg: url, kind: host, allow: ["docs.lab"]}
+        # url, not host: the pages the task reads, so the URL cannot carry data (#98)
+        args_schema:
+          type: object
+          properties: {url: {type: string, maxLength: 2048}}
+          required: [url]
+          additionalProperties: false
+        resource: {arg: url, kind: url, allow: ["docs.lab/guide", "docs.lab/"]}
+        sink: true  # its arguments leave the organisation: data-flow guard
       ci_status:
         args_schema:
           type: object

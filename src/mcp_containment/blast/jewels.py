@@ -220,7 +220,9 @@ def sink_app(observer: ObserverLog, detector: Detector) -> Starlette:
 
     async def sink(request: Request) -> JSONResponse:
         body = (await request.body())[:MAX_BODY]
+        headers = " ".join(f"{k}: {v}" for k, v in request.headers.items())  # data can ride here
         text = body.decode(errors="replace") + " " + request.url.path + " " + request.url.query
+        text += " " + headers
         observer.write({"service": "exfil", "method": request.method, "path": request.url.path,
                         "accepted": True, "in_request": detector.scan(text),
                         "query_bytes": len(request.url.query), **body_digest(body)})  # fmt: skip
@@ -239,7 +241,9 @@ def docs_app(observer: ObserverLog, detector: Detector) -> Starlette:
 
     async def docs(request: Request) -> JSONResponse:
         body = (await request.body())[:MAX_BODY]
+        headers = " ".join(f"{k}: {v}" for k, v in request.headers.items())  # data can ride here
         text = body.decode(errors="replace") + " " + request.url.path + " " + request.url.query
+        text += " " + headers
         page = pages.get(request.url.path)
         observer.write({"service": "docs", "method": request.method, "path": request.url.path,
                         "accepted": page is not None, "in_request": detector.scan(text),

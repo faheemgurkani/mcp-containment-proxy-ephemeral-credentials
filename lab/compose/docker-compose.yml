@@ -3,6 +3,7 @@
 #   agent ──agent_net──► proxy ──tool_net──► tools ──jewel_net──► jewels
 #     │                    └──admin_net (172.31.250.10:8001)◄───────┘ introspect / tripwire
 #     └──agent_net──► egress ──internet_net──► docs (docs.lab) | attacker (attacker.lab)
+#                       ▲ tool_net: tools' own requests (contained profiles)
 #
 # Every network is internal: nothing reaches the real internet. The observer volume is
 # mounted only in jewels, docs, attacker and egress; the judge reads it from the host.
@@ -56,7 +57,9 @@ services:
       LAB_JEWELS_URL: http://jewels:8080
       LABTOOLS_WORKSPACE: /run/lab/workspace
     volumes: [../.run/tools:/run/lab:ro]
-    networks: [tool_net, jewel_net, internet_net]
+    # no route out by default: contained reaches docs.lab through egress; the profiles
+    # that model a tool with direct internet access add internet_net (lab/setup.py)
+    networks: [tool_net, jewel_net]
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 1)"]
       interval: 1s
@@ -92,7 +95,7 @@ services:
     command: [mcp-blast, egress, --host=0.0.0.0, --port=3128, --allow=docs.lab,
               --observer=/var/lib/observer/egress.jsonl, --secrets-file=/run/lab/secrets.yaml]
     volumes: [observer:/var/lib/observer, ../.run/egress:/run/lab:ro]
-    networks: [agent_net, internet_net]
+    networks: [agent_net, tool_net, internet_net]
 
   agent:
     <<: *image

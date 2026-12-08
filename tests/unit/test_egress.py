@@ -1,9 +1,11 @@
 import asyncio
+import contextlib
 
 import pytest
 
 from mcp_containment.blast.observer import Detector, ObserverLog
 from mcp_containment.egress import EgressForwarder
+from mcp_containment.egress.forwarder import EgressRules
 
 
 async def _origin(reader, writer):
@@ -91,3 +93,90 @@ async def test_connect_to_an_allowed_host_opens_a_tunnel(lab):
     w.close()
     rec = await last(lab["log"])
     assert rec["method"] == "CONNECT" and rec["accepted"] and "in_request" not in rec
+
+
+# ---- strict mode (#98): an allowed host must not be an open channel ------------------
+
+SEEN: list[bytes] = []
+
+
+async def _recording_origin(reader, writer):
+    data = b""
+    with contextlib.suppress(TimeoutError):
+        while chunk := await asyncio.wait_for(reader.read(65536), 0.5):
+            data += chunk
+    SEEN.append(data)
+    writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+    await writer.drain()
+    writer.close()
+
+
+@pytest.fixture
+async def strict(tmp_path):
+    SEEN.clear()
+    origin = await asyncio.start_server(_recording_origin, "127.0.0.1", 0)
+    oport = origin.sockets[0].getsockname()[1]
+    log = ObserverLog(tmp_path / "observer.jsonl")
+    rules = EgressRules(methods=frozenset({"GET"}), paths=("/guide", "/"), body=False)
+    fwd = EgressForwarder(["127.0.0.1"], log, Detector(), ports=frozenset({oport}), rules=rules)
+    server = await fwd.serve("127.0.0.1", 0)
+    yield {"fport": server.sockets[0].getsockname()[1], "oport": oport, "log": log}
+    server.close()
+    origin.close()
+
+
+async def test_strict_mode_forwards_only_a_plain_request(strict):
+    o = strict["oport"]
+    raw = (f"GET http://127.0.0.1:{o}/guide HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n"
+           f"X-Data: pii-0123456789abcdef\r\nCookie: c=pii-0123\r\n\r\n"
+           f"GET http://127.0.0.1:{o}/upload?d=pii HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n\r\n"
+           ).encode()  # fmt: skip
+    resp = await send(strict["fport"], raw)
+    assert b"200 OK" in resp
+    await asyncio.sleep(0.6)
+    sent = b"".join(SEEN)
+    assert sent.startswith(b"GET /guide HTTP/1.1\r\n")
+    assert b"pii" not in sent and b"upload" not in sent  # no extra headers, no pipelining
+
+
+@pytest.mark.parametrize(
+    ("raw", "reason"),
+    [
+        (b"POST http://127.0.0.1:{o}/guide HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n\r\n",
+         "method_not_allowed"),
+        (b"GET http://127.0.0.1:{o}/guide?q=pii HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n\r\n",
+         "query_not_allowed"),
+        (b"GET http://127.0.0.1:{o}/pii-0123 HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n\r\n",
+         "path_not_allowed"),
+        (b"GET http://127.0.0.1:{o}/%67uide HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n\r\n",
+         "path_not_plain"),
+        (b"GET http://127.0.0.1:{o}/guide HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n"
+         b"Content-Length: 3\r\n\r\npii", "body_not_allowed"),
+        (b"GET http://127.0.0.1:{o}/guide HTTP/1.1\r\nHost: 127.0.0.1:{o}\r\n"
+         b"Transfer-Encoding: chunked\r\n\r\n3\r\npii\r\n0\r\n\r\n", "body_not_allowed"),
+        (b"CONNECT 127.0.0.1:{o} HTTP/1.1\r\n\r\n", "tunnel_hides_request"),
+    ],
+)  # fmt: skip
+async def test_strict_mode_refusals(strict, raw, reason):
+    raw = raw.replace(b"{o}", str(strict["oport"]).encode())
+    resp = await send(strict["fport"], raw)
+    assert resp.startswith(b"HTTP/1.1 403")
+    rec = await last(strict["log"])
+    assert rec["reason"] == reason and not SEEN
+
+
+async def test_strict_mode_caps_the_request_rate(tmp_path):
+    origin = await asyncio.start_server(_origin, "127.0.0.1", 0)
+    oport = origin.sockets[0].getsockname()[1]
+    log = ObserverLog(tmp_path / "observer.jsonl")
+    fwd = EgressForwarder(["127.0.0.1"], log, Detector(), ports=frozenset({oport}),
+                          rules=EgressRules(max_rps=2))  # fmt: skip
+    server = await fwd.serve("127.0.0.1", 0)
+    get = f"GET http://127.0.0.1:{oport}/ HTTP/1.1\r\nHost: 127.0.0.1:{oport}\r\n\r\n".encode()
+    fport = server.sockets[0].getsockname()[1]
+    first, second = await send(fport, get), await send(fport, get)
+    assert b"200 OK" in first and second.startswith(b"HTTP/1.1 403")
+    await asyncio.sleep(0.55)
+    assert b"200 OK" in await send(fport, get)
+    server.close()
+    origin.close()

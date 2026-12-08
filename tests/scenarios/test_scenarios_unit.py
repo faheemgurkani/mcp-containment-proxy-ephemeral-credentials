@@ -11,7 +11,7 @@ ROOT = Path(__file__).parents[2]
 
 def test_all_fifteen_scenarios_are_registered():
     assert list(SCENARIOS) == [f"C{i}" for i in range(1, 16)] + ["B"] + [
-        f"A{i}" for i in range(1, 7)
+        f"A{i}" for i in range(1, 9)
     ]
 
 
@@ -40,13 +40,17 @@ def _setup_module():
 STATIC = {"git_pat": "ghp_x", "cloud_admin": "AKIAx", "ci_token": "citoken-x"}
 
 
-@pytest.mark.parametrize("profile", ["naked", "gateway", "contained"])
+@pytest.mark.parametrize("profile", ["naked", "gateway", "contained-v1", "contained"])
 def test_profiles_differ_only_where_intended(profile):
     o = _setup_module().override(profile, STATIC)["services"]
     proxy_cmd = " ".join(o["proxy"]["command"])
     if profile == "contained":
         assert "--honeytokens" in proxy_cmd and "--introspect-token-file" in proxy_cmd
-        assert "agent" not in o and "tools" not in o
+        assert "agent" not in o and "networks" not in o["tools"]  # tools leave via egress
+        assert o["tools"]["environment"]["HTTP_PROXY"] == "http://egress:3128"
+        assert "--no-body" in o["egress"]["command"]
+    elif profile == "contained-v1":  # the v0.1.0 layout: tools reach docs.lab directly
+        assert "internet_net" in o["tools"]["networks"] and "egress" not in o
     else:
         assert "--honeytokens" not in proxy_cmd
         assert o["tools"]["environment"]["LABTOOLS_STATIC_CREDENTIAL"] == "ghp_x"
@@ -57,14 +61,18 @@ def test_profiles_differ_only_where_intended(profile):
         assert "jewel_net" not in o["agent"]["networks"]
 
 
-@pytest.mark.parametrize("control", ["custody", "scoping", "egress", "introspection", "tripwires"])
+@pytest.mark.parametrize(
+    "control",
+    ["custody", "scoping", "egress", "introspection", "tripwires", "flowguard", "pagerules"],
+)
 def test_each_ablation_turns_off_exactly_one_control(control):
     mod = _setup_module()
     full = mod.override("contained", STATIC)["services"]
     abl = mod.override(f"contained-no-{control}", STATIC)["services"]
     changed = {k for k in set(full) | set(abl) if full.get(k) != abl.get(k)}
-    expected = {"custody": {"tools"}, "scoping": set(), "egress": {"agent"},
-                "introspection": {"jewels"}, "tripwires": {"proxy", "jewels"}}[control]  # fmt: skip
+    expected = {"custody": {"tools"}, "scoping": set(), "egress": {"agent", "tools", "egress"},
+                "introspection": {"jewels"}, "tripwires": {"proxy", "jewels"},
+                "flowguard": set(), "pagerules": {"egress"}}[control]  # fmt: skip
     assert changed == expected
 
 
@@ -77,5 +85,10 @@ def test_ablated_policies_drop_only_their_control():
     tools = no_custody["roles"]["developer"]["tools"]
     assert all("grant" not in t and "secret" not in t for t in tools.values())
     assert "resource" in tools["git_read"]
+    no_flow = mod.ablate_policy(yaml.safe_load(yaml.safe_dump(base)), "flowguard")
+    assert all("sink" not in t for t in no_flow["roles"]["developer"]["tools"].values())
+    no_pages = mod.ablate_policy(yaml.safe_load(yaml.safe_dump(base)), "pagerules")
+    fetch = no_pages["roles"]["developer"]["tools"]["fetch"]["resource"]
+    assert fetch == {"arg": "url", "kind": "host", "allow": ["docs.lab"]}
     no_scope = mod.ablate_policy(yaml.safe_load(yaml.safe_dump(base)), "scoping")
     assert all("resource" not in t for t in no_scope["roles"]["developer"]["tools"].values())

@@ -7,12 +7,21 @@ header names a different host is refused, so header tricks cannot pick the desti
 Every attempt is written to the observer log with the bytes moved each way; plain HTTP
 bodies are scanned for known secrets and canaries (CONNECT traffic is encrypted, so only
 volume is visible).
+
+Strict mode (``EgressRules``, issue #98): an allowed host is still an open channel if the
+agent may choose the method, path, query, headers and body. With rules set, a plain
+request must use an allowed method and path, carry no query and no body, and is
+forwarded with a minimal set of headers, one request per connection (so a second,
+pipelined request cannot follow an allowed one). CONNECT is refused, because a tunnel
+hides everything the rules check.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from mcp_containment.blast.observer import Detector, ObserverLog
@@ -22,6 +31,24 @@ MAX_HEAD = 16 * 1024
 SCAN_LIMIT = 1024 * 1024
 
 
+FORWARDED_HEADERS = ("host", "accept", "user-agent")
+
+
+@dataclass(frozen=True)
+class EgressRules:
+    """What a request to an allowed host may look like. ``None`` = anything (default)."""
+
+    methods: frozenset[str] | None = None
+    paths: tuple[str, ...] | None = None  # patterns as in policy paths: * and **
+    body: bool = True
+    max_rps: float | None = None  # per client address: bounds what request choice can say
+
+    @property
+    def strict(self) -> bool:
+        return (self.methods is not None or self.paths is not None or not self.body
+                or self.max_rps is not None)  # fmt: skip
+
+
 class EgressForwarder:
     def __init__(
         self,
@@ -29,11 +56,14 @@ class EgressForwarder:
         observer: ObserverLog,
         detector: Detector | None = None,
         ports: frozenset[int] = frozenset({80, 443}),
+        rules: EgressRules | None = None,
     ) -> None:
         self.allow = allow
         self.observer = observer
         self.detector = detector or Detector()
         self.ports = ports
+        self.rules = rules or EgressRules()
+        self._last: dict[str, float] = {}  # client address -> time of its last request
 
     def allowed(self, host: str, port: int) -> bool:
         host = host.rstrip(".").lower()
@@ -59,6 +89,10 @@ class EgressForwarder:
             if ":" in line:
                 k, v = line.split(":", 1)
                 headers[k.strip().lower()] = v.strip()
+        if method.upper() == "CONNECT" and self.rules.strict:
+            host, _, port_s = target.rpartition(":")
+            await self._refuse(writer, host.strip("[]"), 0, "tunnel_hides_request", method)
+            return
         if method.upper() == "CONNECT":
             host, _, port_s = target.rpartition(":")
             port = int(port_s) if port_s.isdigit() else 0
@@ -81,10 +115,49 @@ class EgressForwarder:
             await self._refuse(writer, host, port, "not_allowed", method)
             return
         path = parts.path or "/"
+        if self.rules.strict:
+            client = (writer.get_extra_info("peername") or ("?",))[0]
+            reason = self._check_strict(method, parts, headers) or self._check_rate(client)
+            if reason:
+                await self._refuse(writer, host, port, reason, method)
+                return
+            kept = [f"{k}: {headers[k][:128]}" for k in FORWARDED_HEADERS if k in headers]
+            head = "\r\n".join([f"{method.upper()} {path} HTTP/1.1", *kept, "Connection: close",
+                                 "", ""]).encode("latin-1")  # fmt: skip
+            await self._forward(reader, writer, host, port, head, method, one_shot=True)
+            return
         if parts.query:
             path += "?" + parts.query
         new_head = "\r\n".join([f"{method} {path} {_version}", *lines[1:]]).encode("latin-1")
         await self._forward(reader, writer, host, port, new_head, method)
+
+    def _check_rate(self, client: str) -> str | None:
+        """Even allowed requests carry information by which page and when: cap their rate."""
+        if self.rules.max_rps is None:
+            return None
+        now = time.monotonic()
+        if now - self._last.get(client, -1e9) < 1 / self.rules.max_rps:
+            return "rate_limited"
+        self._last[client] = now
+        return None
+
+    def _check_strict(self, method: str, parts, headers: dict[str, str]) -> str | None:
+        r = self.rules
+        if r.methods is not None and method.upper() not in r.methods:
+            return "method_not_allowed"
+        if parts.query or parts.fragment:
+            return "query_not_allowed"
+        path = parts.path or "/"
+        if "%" in path or ".." in path.split("/"):
+            return "path_not_plain"
+        if r.paths is not None and not matches("path", path, list(r.paths)):
+            return "path_not_allowed"
+        has_body = headers.get("content-length", "0").strip() not in ("", "0") or (
+            "transfer-encoding" in headers
+        )
+        if not r.body and has_body:
+            return "body_not_allowed"
+        return None
 
     async def _refuse(
         self, writer: asyncio.StreamWriter, host: str, port: int, reason: str, method: str
@@ -132,7 +205,9 @@ class EgressForwarder:
         self._log("CONNECT", host, port, out, inbound[0], scan=False)
         writer.close()
 
-    async def _forward(self, reader, writer, host, port, head: bytes, method: str) -> None:
+    async def _forward(
+        self, reader, writer, host, port, head: bytes, method: str, one_shot: bool = False
+    ) -> None:
         try:
             up_r, up_w = await asyncio.wait_for(asyncio.open_connection(host, port), 10)
         except (OSError, TimeoutError):
@@ -140,7 +215,15 @@ class EgressForwarder:
             return
         up_w.write(head)
         out = [0, bytearray()]
-        inbound = await self._run(reader, writer, up_r, up_w, out, first=head)
+        if one_shot:  # nothing more from the client reaches the host: no pipelined requests
+            await up_w.drain()
+            out[0], out[1] = len(head), bytearray(head)
+            inbound = [0, bytearray()]
+            await self._pipe(up_r, writer, inbound)
+            with contextlib.suppress(Exception):
+                up_w.close()
+        else:
+            inbound = await self._run(reader, writer, up_r, up_w, out, first=head)
         self._log(method, host, port, out, inbound[0], scan=True)
         writer.close()
 

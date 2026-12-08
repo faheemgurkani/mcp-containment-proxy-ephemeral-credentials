@@ -79,6 +79,10 @@ def jewels(
 def egress(
     observer: Path = typer.Option(..., help="Observer log (JSONL)."),
     allow: list[str] = typer.Option([], help="Allowed host pattern (repeatable)."),
+    method: list[str] = typer.Option([], help="Strict mode: allowed method (repeatable)."),
+    path: list[str] = typer.Option([], help="Strict mode: allowed path pattern (repeatable)."),
+    no_body: bool = typer.Option(False, help="Strict mode: refuse request bodies."),
+    max_rps: float | None = typer.Option(None, help="Strict mode: requests/s per client."),
     secrets_file: Path | None = typer.Option(None, help="Known secrets to detect in traffic."),
     host: str = "127.0.0.1",
     port: int = 3128,
@@ -88,8 +92,16 @@ def egress(
 
     from mcp_containment.blast.observer import Detector, ObserverLog
     from mcp_containment.egress import EgressForwarder
+    from mcp_containment.egress.forwarder import EgressRules
 
-    fwd = EgressForwarder(allow, ObserverLog(observer), Detector(_mapping(secrets_file)))
+    rules = EgressRules(
+        methods=frozenset(m.upper() for m in method) if method else None,
+        paths=tuple(path) if path else None,
+        body=not no_body,
+        max_rps=max_rps,
+    )
+    fwd = EgressForwarder(allow, ObserverLog(observer), Detector(_mapping(secrets_file)),
+                          rules=rules)  # fmt: skip
 
     async def run() -> None:
         server = await fwd.serve(host, port)

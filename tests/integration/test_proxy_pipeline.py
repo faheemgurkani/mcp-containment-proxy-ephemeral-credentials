@@ -215,3 +215,17 @@ async def test_using_a_honeytoken_kills_the_session(tmp_path):
         log = (proxy.tmp / "ledger.jsonl").read_text()
         assert "tripwire.hit" in log and "session.kill" in log
         assert proxy.canary.value not in log
+
+
+async def test_sink_tools_cannot_carry_what_results_returned(tmp_path, monkeypatch):
+    """The data-flow guard (#98): a result's text may not leave through a sink tool."""
+    monkeypatch.setitem(POLICY["roles"]["developer"]["tools"]["read_file"], "sink", True)
+    async with running_proxy(tmp_path) as proxy:
+        first = await call(proxy, "alice", "read_file", path="/ws/customers-q4.csv")
+        assert text(first) == "contents of /ws/customers-q4.csv"
+        carry = await call(proxy, "alice", "read_file", path="/ws/x/contents of /ws/customers")
+        assert carry.is_error and "data_flow" in text(carry)
+        other = await call(proxy, "alice", "read_file", path="/ws/README.md")
+        assert not other.is_error
+        events = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
+        assert any(e["payload"].get("reason") == "data_flow" for e in events)
