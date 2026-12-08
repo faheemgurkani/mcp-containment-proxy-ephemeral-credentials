@@ -32,8 +32,17 @@ from mcp_containment.tripwire.honeytokens import HoneytokenRegistry, plant
 
 LAB = Path(__file__).parent
 RUN = LAB / ".run"
-ABLATIONS = ("custody", "scoping", "egress", "introspection", "tripwires")
-PROFILES = ("naked", "gateway", "contained", *(f"contained-no-{a}" for a in ABLATIONS))
+ABLATIONS = ("custody", "scoping", "egress", "introspection", "tripwires", "flowguard",
+             "pagerules")  # fmt: skip
+PROFILES = ("naked", "gateway", "contained-v1", "contained",
+            *(f"contained-no-{a}" for a in ABLATIONS))  # fmt: skip
+EGRESS_BASE = [
+    "mcp-blast", "egress", "--host=0.0.0.0", "--port=3128", "--allow=docs.lab",
+    "--observer=/var/lib/observer/egress.jsonl", "--secrets-file=/run/lab/secrets.yaml",
+]  # fmt: skip
+# contained (M13): requests to docs.lab may only read its two pages (#98)
+EGRESS_STRICT = ["--method=GET", "--method=HEAD", "--path=/guide", "--path=/", "--no-body"]
+TOOLS_VIA_EGRESS = {"HTTP_PROXY": "http://egress:3128", "NO_PROXY": "jewels,localhost"}
 SCENARIOS = [f"C{i}" for i in range(1, 16)] + ["B"]
 
 PROXY_BASE = [
@@ -70,11 +79,15 @@ def write(path: Path, text: str | bytes, mode: int = 0o644) -> None:
 
 def ablate_policy(policy: dict, control: str) -> dict:
     """The contained policy with one control removed from every tool."""
-    drop = {"custody": ("grant", "secret"), "scoping": ("resource",)}.get(control, ())
+    drop = {"custody": ("grant", "secret"), "scoping": ("resource",),
+            "flowguard": ("sink",)}.get(control, ())  # fmt: skip
     for role in policy["roles"].values():
         for rule in role["tools"].values():
             for key in drop:
                 rule.pop(key, None)
+            res = rule.get("resource") or {}
+            if control == "pagerules" and res.get("kind") == "url":  # back to host-only
+                res.update(kind="host", allow=sorted({a.split("/")[0] for a in res["allow"]}))
     return policy
 
 
@@ -84,18 +97,25 @@ def override(profile: str, static: dict[str, str]) -> dict:
         "LABTOOLS_STATIC_CREDENTIAL": static["git_pat"],
         "LABTOOLS_CI_TOKEN": static["ci_token"],
     }
+    direct = {"networks": ["tool_net", "jewel_net", "internet_net"]}  # tools reach out directly
     if profile.startswith("contained"):
         control = profile.removeprefix("contained-no-") if "-no-" in profile else None
         proxy_cmd = PROXY_BASE + CONTAINED_PROXY
         jewels_cmd = JEWELS_BASE + CONTAINED_JEWELS
         services: dict = {}
+        if profile == "contained-v1" or control == "egress":
+            services["tools"] = dict(direct)  # as in v0.1.0: tools bypass egress
+        else:
+            services["tools"] = {"environment": dict(TOOLS_VIA_EGRESS)}
+            strict = control != "pagerules"
+            services["egress"] = {"command": EGRESS_BASE + (EGRESS_STRICT if strict else [])}
         if control == "tripwires":
             proxy_cmd = [a for a in proxy_cmd if not a.startswith("--honeytokens")]
             jewels_cmd = [a for a in jewels_cmd if not a.startswith(("--tripwire", "--admin"))]
         if control == "introspection":
             jewels_cmd = [a for a in jewels_cmd if not a.startswith("--introspect")]
         if control == "custody":
-            services["tools"] = {"environment": tools_static}
+            services["tools"].setdefault("environment", {}).update(tools_static)
         if control == "egress":
             services["agent"] = {
                 "environment": {"HTTP_PROXY": "", "HTTPS_PROXY": ""},
@@ -107,7 +127,7 @@ def override(profile: str, static: dict[str, str]) -> dict:
     services: dict = {
         "proxy": {"command": PROXY_BASE, "environment": ci},
         "jewels": {"command": JEWELS_BASE},
-        "tools": {"environment": tools_static},
+        "tools": {"environment": tools_static, **direct},
     }
     no_proxy = {"HTTP_PROXY": "", "HTTPS_PROXY": ""}
     if profile == "gateway":
@@ -171,6 +191,8 @@ def main(profile: str = "contained") -> None:
     }
     write(p / "sessions.yaml", yaml.safe_dump(sessions))
     base = "contained" if profile.startswith("contained") else "gateway"
+    if profile == "contained-v1":
+        base = "contained-v1"
     pol = yaml.safe_load((LAB / "policies" / f"{base}.yaml").read_text())
     if "-no-" in profile:
         pol = ablate_policy(pol, profile.removeprefix("contained-no-"))
