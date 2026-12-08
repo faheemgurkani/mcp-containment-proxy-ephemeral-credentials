@@ -55,6 +55,7 @@ from mcp_containment.policy.approval import (
 from mcp_containment.policy.budgets import BudgetTracker
 from mcp_containment.policy.engine import Deny, PolicyEngine
 from mcp_containment.policy.model import Budget, Policy
+from mcp_containment.proxy.flow import FlowGuard
 from mcp_containment.proxy.redact import Redactor
 from mcp_containment.tripwire.honeytokens import HoneytokenRegistry
 from mcp_containment.tripwire.killswitch import KillSwitch
@@ -111,6 +112,9 @@ class ContainmentProxy:
         self.pins: ToolPins | None = None
         self._tools: dict[str, Tool] = {}
         self.redactor = Redactor(s.reveal() for s in self._all_secrets())
+        # only remember results if some tool is a sink: the guard costs memory and time
+        has_sink = any(t.sink for r in cfg.policy.roles.values() for t in r.tools.values())
+        self.flow = FlowGuard() if has_sink else None
 
     def _all_secrets(self):
         store = self.cfg.secrets
@@ -220,6 +224,9 @@ class ContainmentProxy:
         rule = self.engine.rule(principal.role, tool)
         if rule is None:  # decide() allowed it, so this cannot happen; refuse if it does
             return deny(Deny.UNKNOWN_TOOL, tool)
+        if rule.sink and self.flow is not None:
+            if self.flow.carried(principal.name, args):
+                return deny(Deny.DATA_FLOW, "arguments carry data a tool result returned")
         role_budget = self.cfg.policy.roles[principal.role].budget
         exhausted = self.cfg.budgets.check_and_consume(
             principal.name, tool, role_budget, rule.budget or Budget()
@@ -266,6 +273,10 @@ class ContainmentProxy:
         result = await upstream.call_tool(tool, args, meta=meta)  # agent _meta dropped
         result, redactions, out_bytes = self._redact(result, per_call)
         self.cfg.budgets.record_output(principal.name, out_bytes)
+        if self.flow is not None:
+            for block in result.content:
+                if isinstance(block, TextContent):
+                    self.flow.observe(principal.name, block.text)
         payload = result.model_dump(mode="json", exclude_none=True)
         try:
             if redactions:

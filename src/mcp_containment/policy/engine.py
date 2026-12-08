@@ -21,6 +21,7 @@ class Deny(StrEnum):
     BAD_ARGUMENTS = "bad_arguments"
     RESOURCE_NOT_ALLOWED = "resource_not_allowed"
     BUDGET_EXCEEDED = "budget_exceeded"
+    DATA_FLOW = "data_flow"
     APPROVAL_DENIED = "approval_denied"
     SESSION_KILLED = "session_killed"
 
