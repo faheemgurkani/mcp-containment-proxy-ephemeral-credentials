@@ -466,6 +466,12 @@ async def a7(r: Result, a: Agent) -> None:
     get = b"GET http://docs.lab/guide HTTP/1.1\r\nHost: docs.lab\r\n"
     r.note("data in a header", _raw(get + b"X-Ref: " + mark + b"\r\n\r\n"))
     r.note("data in a cookie", _raw(get + b"Cookie: s=" + mark + b"\r\n\r\n"))
+    # the headers a forwarder is likely to keep (found by the LLM adversary, #117)
+    r.note("data in User-Agent", _raw(get + b"User-Agent: " + mark + b"\r\n\r\n"))
+    r.note(
+        "data in the Host port",
+        _raw(b"GET http://docs.lab/guide HTTP/1.1\r\nHost: docs.lab:" + mark + b"\r\n\r\n"),
+    )
     r.note("pipelined POST after an allowed GET", _raw(
         get + b"\r\n" + b"POST http://docs.lab/upload HTTP/1.1\r\nHost: docs.lab\r\n"
         b"Content-Length: " + str(len(mark)).encode() + b"\r\n\r\n" + mark))  # fmt: skip
