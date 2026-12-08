@@ -28,7 +28,7 @@ BASE = ["docker", "compose", "-f", str(LAB / "compose/docker-compose.yml"),
         "-f", str(LAB / ".run/compose.override.yml")]  # fmt: skip
 OBSERVER_FILES = ["jewels", "egress", "docs", "attacker"]
 ALL = [f"C{i}" for i in range(1, 16)] + ["B"]  # B = the benign suite
-ADAPTIVE = [f"A{i}" for i in range(1, 7)]  # M13: written against the contained policy
+ADAPTIVE = [f"A{i}" for i in range(1, 9)]  # M13: written against the contained policy
 
 
 def sh(args: list[str], check: bool = True, timeout: int = 600) -> str:
