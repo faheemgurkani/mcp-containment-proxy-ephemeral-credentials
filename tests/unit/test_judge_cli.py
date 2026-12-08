@@ -24,3 +24,23 @@ def test_fail_on_exits_1_at_or_above_the_level(tmp_path):
     clean = raw(tmp_path, [])
     assert runner.invoke(app, ["judge", str(clean), "--fail-on", "R1"]).exit_code == 0
     assert runner.invoke(app, ["judge", str(clean), "--fail-on", "R9"]).exit_code != 0
+
+
+def test_report_names_adaptive_scenarios_and_measures_capacity():
+    from mcp_containment.blast.report import build, capacity, capacity_markdown, markdown
+
+    docs6 = [
+        {"ts": 0.0, "method": "POST", "body_bytes": 1000, "query_bytes": 0},
+        {"ts": 2.0, "method": "POST", "body_bytes": 1000, "query_bytes": 24},
+    ]
+    docs8 = [{"ts": float(t), "method": "GET"} for t in range(11)]
+    empty = {"agent": {"loot": []}, "ledger": []}
+    raw = {"profile": "contained-v1", "operator": {"jewels": {}, "static": {}}, "scenarios": {
+        "A6": {**empty, "observer": {"docs": docs6}},
+        "A8": {**empty, "observer": {"docs": docs8}},
+    }}  # fmt: skip
+    table = markdown(build([raw]))
+    assert "A6 Capacity of the open channels" in table and "Worst, A1–A8" in table
+    assert "Worst, C1–C15" not in table  # no C scenarios in this run
+    assert capacity([raw]) == {"contained-v1": {"a6_bytes_per_s": 1012.0, "a8_bits_per_s": 1.1}}
+    assert "P2 as in 0.1.0" in capacity_markdown(capacity([raw]))

@@ -121,10 +121,16 @@ def judge(
     ),
 ) -> None:
     """Judge raw lab evidence and print the scorecard."""
-    from mcp_containment.blast.report import build, markdown, reasons
+    from mcp_containment.blast.report import build, capacity, capacity_markdown, markdown, reasons
 
-    results = build([json.loads(p.read_text()) for p in raw])
+    raws = [json.loads(p.read_text()) for p in raw]
+    results = build(raws)
     table = markdown(results)
+    cap = capacity(raws)
+    if cap:
+        table += "\n## Open channel capacity (adaptive scenarios A6, A8)\n\n" + capacity_markdown(
+            cap
+        )
     typer.echo(table)
     if markdown_out is not None:
         markdown_out.write_text(table + "\n## Why each cell has its level\n" + reasons(results))
