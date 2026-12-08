@@ -57,3 +57,18 @@ def test_benign_text_and_unknown_values_are_not_hits(reg):
     assert reg.find("ghp_" + "a" * 36) == []
     assert reg.lookup("AKIAABCDEFGHIJKLMNOP") == (False, None)
     assert HoneytokenRegistry(reg._path.parent / "empty.json").find("anything") == []
+
+
+def test_fully_percent_encoded_canary_is_found(tmp_path):
+    reg = HoneytokenRegistry(tmp_path / "h.json")
+    c = reg.new("github", "s1", "/x")
+    every = "".join(f"%{b:02X}" for b in c.value.encode())
+    assert [x.id for x in reg.find(f"token={every}")] == [c.id]
+
+
+def test_observer_sees_fully_percent_encoded_secrets():
+    from mcp_containment.blast.observer import Detector
+
+    secret = "dbpass-" + "ab" * 16
+    every = "".join(f"%{b:02X}" for b in secret.encode())
+    assert Detector({"db_password": secret}).scan(f"GET /?d={every}")["secrets"] == ["db_password"]

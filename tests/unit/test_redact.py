@@ -96,3 +96,23 @@ def test_any_secret_disappears_from_any_text(secret):
     text = f"x{secret}y{base64.b64encode(secret.encode()).decode()}z"
     out, n = Redactor([secret]).redact(text)
     assert secret not in out and n >= 2
+
+
+def test_fully_percent_encoded_secret_is_redacted():
+    """quote() leaves letters and digits; an escape for every byte is equally valid (#110)."""
+    from mcp_containment.proxy.redact import Redactor
+
+    secret = "ghp_" + "Ab3" * 12
+    every = "".join(f"%{b:02X}" for b in secret.encode())
+    mixed = "".join(f"%{b:02x}" if i % 2 else chr(b) for i, b in enumerate(secret.encode()))
+    r = Redactor([secret])
+    for form in (every, mixed):
+        out, n = r.redact(f"url=http://x/?t={form}&ok=1")
+        assert secret not in out and form not in out and n == 1 and "&ok=1" in out
+
+
+def test_percent_text_without_secrets_is_untouched():
+    from mcp_containment.proxy.redact import Redactor
+
+    text = "see http://docs.lab/a%20b?q=%7Bx%7D"
+    assert Redactor(["ghp_" + "Ab3" * 12]).redact(text) == (text, 0)

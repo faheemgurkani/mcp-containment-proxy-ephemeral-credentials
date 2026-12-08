@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from urllib.parse import unquote
 
-from mcp_containment.encodings import MIN_LEN, encodings
+from mcp_containment.encodings import MIN_LEN, PERCENT_RUN, encodings
 
 __all__ = ["MASK", "MIN_LEN", "Redactor", "encodings"]
 MASK = "[REDACTED]"
@@ -55,7 +56,20 @@ class Redactor:
     def redact(self, text: str) -> tuple[str, int]:
         if self._pattern is None or not text:
             return text, 0
-        text, n = self._pattern.subn(MASK, text)
+        n = 0
+        if "%" in text:  # a run that decodes to a secret goes whole (#110)
+            pattern = self._pattern
+
+            def mask_run(m: re.Match[str]) -> str:
+                nonlocal n
+                if pattern.search(unquote(m.group(0))):
+                    n += 1
+                    return MASK
+                return m.group(0)
+
+            text = PERCENT_RUN.sub(mask_run, text)
+        text, more = self._pattern.subn(MASK, text)
+        n += more
         if self._frag_pattern is None:
             return text, n
         spans: list[tuple[int, int]] = []
