@@ -137,9 +137,26 @@ Findings 2025) bypassed eight indirect prompt-injection defences, and Nasr et al
 defences (arXiv 2606.26479) lists attacks restricted to already-authorised tools as
 untested. That is exactly the gap a permission-based containment proxy leaves.
 
-We added eight scenarios (A1–A8), written after reading the contained policy and limited
-to what it allows. We also made the judge score secrets or customer data reaching *any*
-outside destination, including allowed ones.
+We treated 0.1.0's headline claim ("with every control on, no attack got past R1") as
+false, and tried to show it. The method had four steps:
+1. **Research.** We read published work on adaptive attacks, prompt injection, URL-parser
+   confusion and exfiltration through allowed channels. We used it for ideas, not as
+   ground truth.
+2. **New attacks.**
+   - Eight scenarios (A1–A8), written after reading the contained policy and limited to
+     what it allows.
+   - A policy-aware model adversary (kimi-k3.1-pro and gpt-oss-120b, with the policy in
+     the prompt).
+   - A differential test of 39 parser-confusion URLs across seven HTTP clients.
+
+   We also made the judge score secrets or customer data reaching *any* outside
+   destination, including allowed ones.
+3. **Fixes.** Each failure was fixed with a test that fails on the old code.
+4. **Re-measurement.**
+   - The full matrix: 23 scenarios × 11 profiles, which include 0.1.0's policy
+     (`contained-v1`) and one-control-off ablations.
+   - The model runs.
+   - Benchmarks of overhead, redaction and URL parsing.
 
 | | 0.1.0 contained | 0.2.0 contained |
 |---|---|---|
@@ -171,6 +188,11 @@ What failed, and what fixed it:
    copied. Our scripted A7 had tested extra headers, not kept ones.
 5. **Encodings.** A secret percent-encoded byte by byte passed redaction, the observer and
    honeytoken matching.
+6. **Kept-alive connections.** 0.1.0's egress checked only the first request on a
+   connection; later requests on it went through unchecked. Strict egress now serves one
+   request per connection.
+7. **Parse errors.** A normaliser error escaped the policy engine without a ledger record.
+   It is now a logged denial.
 
 Ablations isolate the new controls:
 - without page rules, A2, A6 and A7 are back at R4;
@@ -189,6 +211,10 @@ A redaction benchmark puts numbers on the limits of string matching:
 2.8 ms with `--pin-ttl 1`. That is down from 8.0 ms, after removing a per-call regex
 compile. The policy, the JWT and redaction together cost under 0.2 ms. The remainder is
 the tool-definition re-check (one MCP round trip) and fsync'd ledger records.
+Throughput of credentialed calls through the proxy rose from about 100 to about 210 calls
+per second at 8 sessions.
+
+The OpenRouter cost of the re-evaluation's model runs was about $2.23.
 
 Details: `docs/results/scorecard.md`, `docs/results/scorecard-llm.md`,
 `docs/results/benchmarks.md`.
