@@ -46,6 +46,12 @@ files' owner (`docker run --user "$(id -u)" ...`), or keep them 0644 on a read-o
 that only the proxy's container sees and pass `--allow-shared-key-files`. Files others can
 *write* are refused either way, and tokens must be at least 16 characters.
 
+On its default address, 127.0.0.1, the proxy answers only requests addressed to
+`127.0.0.1`, `localhost` or `[::1]`, so a web page cannot reach it by rebinding its own
+name to your machine. If clients reach it by another name (a container name, for
+example), list each with `--allowed-host name:*`. Without that list, a proxy bound to
+another address accepts any `Host` and says so at start.
+
 ### Write the policy
 
 `mcp-contain/policy.yaml` is default-deny: a tool that is not listed cannot be called.
