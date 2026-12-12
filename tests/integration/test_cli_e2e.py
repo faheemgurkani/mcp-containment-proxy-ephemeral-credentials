@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shlex
 import socket
 import subprocess
@@ -221,6 +222,8 @@ def test_tool_server_never_sees_custody_secrets(tmp_path):
 @pytest.mark.parametrize("pair", ["NOEQUALS", "=value", "MCP_CONTAIN_SECRET_X=v"])
 def test_bad_upstream_env_pairs_are_refused(tmp_path, pair):
     args = [*_setup(tmp_path), "--upstream", "true", "--upstream-env", pair]
-    out = run("serve", *args, timeout=20)
+    plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
+    out = run("serve", *args, timeout=20, env=plain)  # rich boxes wrap and colour on CI
+    err = re.sub(r"\x1b\[[0-9;]*m", "", out.stderr)
     assert out.returncode != 0
-    assert "upstream-env" in out.stderr and "Traceback" not in out.stderr
+    assert "upstream-env" in err and "Traceback" not in err
