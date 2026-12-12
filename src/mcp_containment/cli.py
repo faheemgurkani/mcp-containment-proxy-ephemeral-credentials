@@ -118,21 +118,58 @@ def issue_token(
     sessions: Path = typer.Option(..., help="Sessions file (created if missing)."),
     principal: str = typer.Option(...),
     role: str = typer.Option(..., help="A role defined in the policy."),
+    ttl: str | None = typer.Option(
+        None, help="Lifetime, e.g. 30m, 8h, 2d (default: until revoked)."
+    ),
 ) -> None:
     """Issue a session token for an agent. Only its SHA-256 is stored; the token is printed
     once and must be handed to the agent's MCP client."""
+    import time
+
     from mcp_lab.gateway.identity.session import hash_token, new_token
+
+    from mcp_containment.proxy.sessions import format_expiry, parse_ttl
+
+    try:
+        lifetime = parse_ttl(ttl) if ttl is not None else None
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from None
 
     data = yaml.safe_load(sessions.read_text()) if sessions.exists() else None
     data = data or {"sessions": []}
     if any(s.get("principal") == principal for s in data["sessions"]):
         raise typer.BadParameter(f"principal {principal!r} already has a session")
     token = new_token()
-    data["sessions"].append(
-        {"principal": principal, "role": role, "token_sha256": hash_token(token)}
-    )
-    sessions.write_text(yaml.safe_dump(data, sort_keys=False))
+    entry = {"principal": principal, "role": role, "token_sha256": hash_token(token)}
+    if lifetime is not None:
+        entry["expires_at"] = format_expiry(time.time() + lifetime)
+    data["sessions"].append(entry)
+    _replace(sessions, yaml.safe_dump(data, sort_keys=False))
     typer.echo(token)
+
+
+def _replace(path: Path, text: str) -> None:
+    """Write next to the file and rename over it, so a running proxy never reads a
+    half-written sessions file (it would refuse every token until the next change)."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+@app.command("revoke-token")
+def revoke_token(
+    sessions: Path = typer.Option(..., help="Sessions file."),
+    principal: str = typer.Option(..., help="Principal whose token to remove."),
+) -> None:
+    """Remove a principal's session from the file. A running proxy notices on its next
+    call, without a restart (use `kill` to also revoke its minted credentials at once)."""
+    data = yaml.safe_load(sessions.read_text()) or {"sessions": []}
+    kept = [s for s in data.get("sessions", []) if s.get("principal") != principal]
+    if len(kept) == len(data.get("sessions", [])):
+        raise typer.BadParameter(f"no session for principal {principal!r}")
+    data["sessions"] = kept
+    _replace(sessions, yaml.safe_dump(data, sort_keys=False))
+    typer.echo(f"removed {principal}")
 
 
 @app.command()
@@ -297,7 +334,6 @@ def serve(
 ) -> None:
     """Run the proxy (Streamable HTTP at /mcp). Key and token files must be mode 600."""
     import uvicorn
-    from mcp_lab.gateway.identity import SessionRegistry
 
     from mcp_containment.broker.keyfiles import KeyFileError, read_token
     from mcp_containment.broker.keys import load_signing_key
@@ -308,6 +344,7 @@ def serve(
     from mcp_containment.policy.approval import Approver, DenyAll, TerminalApprover
     from mcp_containment.policy.model import load_policy
     from mcp_containment.proxy import ProxyConfig, build_app
+    from mcp_containment.proxy.sessions import SessionFile
 
     shared = allow_shared_key_files
 
@@ -363,7 +400,7 @@ def serve(
     cfg = ProxyConfig(
         upstream=upstream,
         policy=load_policy(policy),
-        sessions=SessionRegistry.from_yaml(sessions),
+        sessions=SessionFile(sessions),
         ledger=ledger_obj,
         minter=TokenMinter(signer, issuer, revocations),
         revocations=revocations,

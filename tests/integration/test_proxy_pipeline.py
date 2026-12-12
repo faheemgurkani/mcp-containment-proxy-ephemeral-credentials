@@ -342,3 +342,24 @@ async def test_long_tool_names_are_cut_for_sessions_too(tmp_path):
         assert r.is_error and "unknown_tool" in text(r)
         last = json.loads((tmp_path / "ledger.jsonl").read_text().splitlines()[-1])["payload"]
         assert len(last["tool"]) <= 128 and last["tool_len"] == 10_000
+
+
+async def test_an_expired_session_is_refused_and_recorded(tmp_path):
+    """#156: a token past its expires_at is refused as session_expired, not silently."""
+    import yaml as _yaml
+
+    from mcp_containment.proxy.sessions import SessionFile
+
+    sessions = tmp_path / "sessions.yaml"
+    sessions.write_text(_yaml.safe_dump({"sessions": [
+        {"principal": "alice", "role": "developer", "token_sha256": hash_token(TOKENS["alice"]),
+         "expires_at": "2020-01-01T00:00:00Z"}]}))  # fmt: skip
+    async with running_proxy(tmp_path) as proxy:
+        proxy.p.cfg.sessions = SessionFile(sessions)
+        r = await call(proxy, "alice", "read_file", path="/ws/a")
+        assert r.is_error and "session_expired" in text(r)
+        assert (await proxy.p.list_tools(ctx(TOKENS["alice"]), None)).tools == []
+    events = [
+        json.loads(x)["payload"] for x in (tmp_path / "ledger.jsonl").read_text().splitlines()
+    ]
+    assert any(e.get("reason") == "session_expired" for e in events)

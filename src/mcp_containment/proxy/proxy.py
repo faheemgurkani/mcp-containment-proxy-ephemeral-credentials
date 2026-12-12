@@ -58,6 +58,7 @@ from mcp_containment.policy.engine import Deny, PolicyEngine
 from mcp_containment.policy.model import Budget, Policy
 from mcp_containment.proxy.flow import FlowGuard
 from mcp_containment.proxy.redact import Redactor
+from mcp_containment.proxy.sessions import SessionFile
 from mcp_containment.tripwire.honeytokens import HoneytokenRegistry
 from mcp_containment.tripwire.killswitch import KillSwitch
 
@@ -66,7 +67,7 @@ from mcp_containment.tripwire.killswitch import KillSwitch
 class ProxyConfig:
     upstream: str  # command for a stdio tool server, or an http(s) URL
     policy: Policy
-    sessions: SessionRegistry
+    sessions: SessionRegistry | SessionFile  # SessionFile: expiry and live reloads (#156)
     ledger: Ledger
     minter: TokenMinter
     revocations: RevocationList
@@ -264,6 +265,10 @@ class ContainmentProxy:
                 pass  # refusing anyway; nothing ran
             return _refuse(f"{reason}" + (f" ({detail})" if detail else ""))
 
+        if principal is None and hasattr(self.cfg.sessions, "lookup"):
+            status, who = self.cfg.sessions.lookup(_bearer(ctx))
+            if status == "expired":  # a real token that ran out: worth one record each
+                return deny("session_expired", str(who))
         if principal is None:
             # anyone can cause this record: throttle it and count what is not written
             if not self._anon.take():
