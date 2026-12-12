@@ -32,6 +32,31 @@ def _write_private(path: Path, data: bytes) -> None:
         f.write(data)
 
 
+SECRET_ENV_PREFIX = "MCP_CONTAIN_SECRET_"  # noqa: S105 - a variable-name prefix, not a secret
+
+
+def upstream_environment(pairs: list[str]) -> dict[str, str] | None:
+    """The stdio tool server's environment: the MCP SDK's safe default set plus the
+    explicit ``KEY=VALUE`` pairs, never the proxy's own environment (#127). The proxy
+    holds long-lived secrets in custody; the tool gets one per call in ``_meta``."""
+    if not pairs:
+        return None  # the SDK applies get_default_environment() itself
+    from mcp.client.stdio import get_default_environment
+
+    env = get_default_environment()
+    for pair in pairs:
+        key, sep, value = pair.partition("=")
+        if not sep or not key:
+            raise typer.BadParameter(f"--upstream-env needs KEY=VALUE, got {pair!r}")
+        if key.upper().startswith(SECRET_ENV_PREFIX):
+            raise typer.BadParameter(
+                f"--upstream-env {key}: secrets in custody go to tools per call, "
+                "through the policy's `secret:`, never in the tool server's environment"
+            )
+        env[key] = value
+    return env
+
+
 def _read_ledger_key(path: Path) -> bytes:
     key = bytes.fromhex(path.read_text().strip())
     if len(key) < 32:
@@ -276,7 +301,7 @@ def serve(
 
     revocations = RevocationList(path=revocations_file)
     registry = HoneytokenRegistry(honeytokens) if honeytokens is not None else None
-    env = dict(kv.split("=", 1) for kv in upstream_env) or None
+    env = upstream_environment(upstream_env)
     ledger_obj = Ledger(ledger, _read_ledger_key(ledger_key), anchor)
     killswitch = KillSwitch(revocations, ledger_obj)
     cfg = ProxyConfig(
@@ -289,7 +314,7 @@ def serve(
         secrets=store,
         approver=chosen,
         approval_timeout_s=approval_timeout,
-        upstream_env=None if env is None else {**os.environ, **env},
+        upstream_env=env,
         upstream_token=upstream_token_file.read_text().strip() if upstream_token_file else None,
         allowed_hosts=allowed_host or None,
         heartbeat_s=heartbeat,
