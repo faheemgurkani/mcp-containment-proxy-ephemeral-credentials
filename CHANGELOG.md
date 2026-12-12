@@ -44,6 +44,9 @@ From an external adversarial audit of 0.2.0 (#125).
   dependencies from PyPI alone. With `--extra-index-url` and `unsafe-best-match`, a
   dependency name registered on TestPyPI could run in the release job (#154).
 
+- Every `actions/checkout` sets `persist-credentials: false`; four kept the token in
+  `.git/config`, readable by later steps (#171).
+
 **Lab**
 - `lab/llm.py` no longer reads the sister repository's `.env` by default. The OpenRouter
   key comes from `OPENROUTER_API_KEY` or an explicit `--env-file` that must be mode 600
@@ -52,6 +55,9 @@ From an external adversarial audit of 0.2.0 (#125).
 - The containers the model drives (agent, tools) drop all capabilities, set
   `no-new-privileges` and a pids limit. `lab/llm.py` refuses to run if the agent container
   holds a model API key, by name or value, and so does the in-container MCP runner (#155).
+
+- `mcp-blast judge --fail-on` no longer crashes when a run includes the benign suite `B`
+  (#162).
 
 **Supply chain**
 - Every GitHub Action in the workflows and in `action.yml` is pinned to a commit SHA,

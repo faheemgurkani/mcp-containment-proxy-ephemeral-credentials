@@ -176,3 +176,15 @@ read the `contained` policy and egress rules, and uses only what they allow.
     path into jobs holding publish rights, and into the CI of anyone using the Action
     (#129).
   - **Report:** [`docs/security/2026-12-12-adversarial-review.md`](../security/2026-12-12-adversarial-review.md).
+- **Round 2 (re-test against the sister project's audit, #158).**
+  - *Anyone who can reach the proxy → its disk:* unauthenticated calls could fill the
+    ledger, which fails closed (#153).
+  - *Release pipeline → package index:* the TestPyPI check could install a dependency
+    anyone uploaded (#154).
+  - *Operator → running proxy:* sessions now expire and follow `sessions.yaml` without a
+    restart (#156).
+  - *Policy → tools and services that normalise:* names and paths that NFKC would change,
+    and invisible characters, are refused (#167).
+  - *Lab:* the model's containers drop all privileges, and the driver refuses to run if the
+    key is in them (#155).
+  - **Report:** [`docs/security/2026-12-13-round-2-sister-findings.md`](../security/2026-12-13-round-2-sister-findings.md).
