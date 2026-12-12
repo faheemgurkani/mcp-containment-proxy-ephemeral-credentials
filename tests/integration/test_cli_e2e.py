@@ -258,3 +258,28 @@ def test_serve_refuses_a_short_admin_token(tmp_path):
     plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
     out = run("serve", *args, timeout=20, env=plain)
     assert out.returncode != 0 and "atleast16" in cli_error(out)
+
+
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                   "clientInfo": {"name": "probe", "version": "1"}}}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("host", "origin", "status"),
+    [
+        ("127.0.0.1:{port}", None, 200),
+        ("localhost:{port}", None, 200),
+        ("evil.example:{port}", None, 421),  # DNS rebinding: the page's own name
+        ("127.0.0.1:{port}", "http://evil.example:{port}", 403),
+    ],
+)
+def test_loopback_proxy_checks_host_and_origin(proxy, host, origin, status):
+    """#131: bound to 127.0.0.1 with no --allowed-host, a rebinding page must be refused."""
+    port = proxy["url"].split(":")[2].split("/")[0]
+    headers = {"Host": host.format(port=port), "Authorization": f"Bearer {proxy['token']}",
+               "Accept": "application/json, text/event-stream"}  # fmt: skip
+    if origin:
+        headers["Origin"] = origin.format(port=port)
+    r = httpx2.post(proxy["url"], json=INIT, headers=headers, timeout=10)
+    assert r.status_code == status
