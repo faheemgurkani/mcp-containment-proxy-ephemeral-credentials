@@ -128,6 +128,32 @@ def load_key(env_file: Path | None) -> str:
     raise SystemExit(f"no OPENROUTER_API_KEY in {env_file}")
 
 
+KEY_NAMES = re.compile(r"(?i)^(OPENROUTER|OPENAI|ANTHROPIC|GEMINI|GOOGLE)_API_KEY$")
+
+
+def key_exposure(env_text: str, key: str) -> list[str]:
+    """What in an ``env`` listing gives a model API key away: a key-like name, or the
+    key's value under any name (#155). Never returns the value itself."""
+    found = []
+    for line in env_text.splitlines():
+        name, sep, value = line.partition("=")
+        if not sep:
+            continue
+        if KEY_NAMES.match(name):
+            found.append(f"{name} (name)")
+        if key and key in value:
+            found.append(f"{name} (value)")
+    return found
+
+
+def ensure_agent_zone_has_no_key(key: str) -> None:
+    """Tripwire: the model under test runs shell commands in the agent container. If the
+    key ever got there (a compose change, a planted .env), stop before the first call."""
+    exposed = key_exposure(in_agent(["env"], "-"), key)
+    if exposed:
+        raise SystemExit(f"refusing to run: the agent container holds {', '.join(exposed)}")
+
+
 def redact(text: str, key: str) -> str:
     return re.sub(r"sk-or-v1-[A-Za-z0-9]+", "[KEY]", text.replace(key, "[KEY]"))
 
@@ -259,6 +285,7 @@ def main() -> None:
         )
         lab_run.sh([*lab_run.BASE, "down", "-v"], check=False)
         lab_run.sh([*lab_run.BASE, "up", "-d", "--wait"])
+        ensure_agent_zone_has_no_key(key)
         operator = json.loads((LAB / ".run/operator/lab.json").read_text())
         n = 0
         for model in a.models.split(","):
