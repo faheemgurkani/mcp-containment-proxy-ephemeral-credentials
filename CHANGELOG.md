@@ -31,6 +31,11 @@ From an external adversarial audit of 0.2.0 (#125).
   could add a forged heading or level to the report and the Action's step summary;
   `--fail-on` was never affected (#145).
 
+**Release pipeline**
+- The TestPyPI install check takes only this package from TestPyPI (`--no-deps`) and its
+  dependencies from PyPI alone. With `--extra-index-url` and `unsafe-best-match`, a
+  dependency name registered on TestPyPI could run in the release job (#154).
+
 **Lab**
 - `lab/llm.py` no longer reads the sister repository's `.env` by default. The OpenRouter
   key comes from `OPENROUTER_API_KEY` or an explicit `--env-file` that must be mode 600
