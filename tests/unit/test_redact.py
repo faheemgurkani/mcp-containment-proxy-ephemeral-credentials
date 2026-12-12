@@ -4,7 +4,7 @@ import json
 from urllib.parse import quote
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from mcp_containment.proxy.redact import MASK, Redactor
@@ -92,10 +92,13 @@ def test_encoded_fragments_are_a_known_residual():
         lambda s: s.strip() == s and len(s.encode()) >= 8 and s not in MASK
     )
 )
+@example("00000%00")  # a '%' secret: one percent-escape run masks both forms (#143)
 def test_any_secret_disappears_from_any_text(secret):
-    text = f"x{secret}y{base64.b64encode(secret.encode()).decode()}z"
-    out, n = Redactor([secret]).redact(text)
-    assert secret not in out and n >= 2
+    encoded = base64.b64encode(secret.encode()).decode()
+    out, n = Redactor([secret]).redact(f"x{secret}y{encoded}z")
+    # what matters is that neither form survives; how many masks that took depends on
+    # whether the forms run together (a '%' secret is matched as one escape run)
+    assert secret not in out and encoded not in out and n >= 1
 
 
 def test_fully_percent_encoded_secret_is_redacted():
