@@ -20,6 +20,11 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+      # known-vulnerable runtime dependencies (#147); the auditor itself is pinned (#129)
+      - name: Dependency audit
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/req.txt"
+          uvx pip-audit@2.10.1 -r "$RUNNER_TEMP/req.txt" --progress-spinner off
       - run: uv build
       - run: uv run python scripts/check_dist.py dist
 
