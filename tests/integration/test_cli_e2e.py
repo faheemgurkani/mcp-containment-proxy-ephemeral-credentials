@@ -93,6 +93,13 @@ def proxy(tmp_path):
     proc.wait(timeout=10)
 
 
+def cli_error(out) -> str:
+    """stderr with ANSI codes, rich box characters and all whitespace removed: on CI rich
+    wraps at 80 columns whatever COLUMNS says, splitting long paths across lines."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", out.stderr)
+    return re.sub(r"[\s\u2500-\u257f]", "", text)
+
+
 def client(url, token):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     return Client(streamable_http_client(url, http_client=httpx2.AsyncClient(headers=headers)))
@@ -224,7 +231,7 @@ def test_bad_upstream_env_pairs_are_refused(tmp_path, pair):
     args = [*_setup(tmp_path), "--upstream", "true", "--upstream-env", pair]
     plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
     out = run("serve", *args, timeout=20, env=plain)  # rich boxes wrap and colour on CI
-    err = re.sub(r"\x1b\[[0-9;]*m", "", out.stderr)
+    err = cli_error(out)
     assert out.returncode != 0
     assert "upstream-env" in err and "Traceback" not in err
 
@@ -237,9 +244,9 @@ def test_serve_refuses_keys_others_can_read(tmp_path, name):
     os.chmod(tmp_path / "keys" / name, 0o644)
     plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
     out = run("serve", *args, timeout=20, env=plain)
-    err = re.sub(r"\x1b\[[0-9;]*m", "", out.stderr)
+    err = cli_error(out)
     assert out.returncode != 0 and "Traceback" not in err
-    assert name in err and "chmod 600" in err
+    assert name in err and "chmod600" in err
 
 
 def test_serve_refuses_a_short_admin_token(tmp_path):
@@ -250,4 +257,4 @@ def test_serve_refuses_a_short_admin_token(tmp_path):
     tok.write_text("abc\n")
     plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
     out = run("serve", *args, timeout=20, env=plain)
-    assert out.returncode != 0 and "at least 16" in re.sub(r"\x1b\[[0-9;]*m", "", out.stderr)
+    assert out.returncode != 0 and "atleast16" in cli_error(out)
