@@ -6,3 +6,7 @@ updates:
   - package-ecosystem: uv
     directory: /
     schedule: {interval: weekly}
+  # base images are pinned by digest (#129); this keeps the digests current
+  - package-ecosystem: docker
+    directories: [/, /lab/compose]
+    schedule: {interval: weekly}
