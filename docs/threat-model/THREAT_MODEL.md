@@ -163,3 +163,16 @@ read the `contained` policy and egress rules, and uses only what they allow.
     - page choice and timing still carry about 2 bits/s at `--max-rps 2`;
     - HTTPS to an allowed host cannot be inspected, so strict mode refuses tunnels;
     - `--pin-ttl` (opt-in) lets a changed tool through for up to its TTL.
+- **After 0.2.0 (external adversarial audit, #125).**
+  - **Boundaries that were weaker than modelled:**
+    - *Tool zone → agent zone:* the upstream's JSON-RPC errors were not treated as tool
+      output, so they skipped redaction (#126).
+    - *Proxy zone → tool zone:* custody secrets crossed through the stdio tool server's
+      environment as soon as `--upstream-env` was used (#127).
+    - *Local file system:* the proxy's own keys had no permission check (#128).
+    - *Network path to the proxy:* a loopback bind had no Host check (#131).
+    - *Lab → report:* observed text could write markdown into the scorecard (#145).
+  - **New boundary in scope: CI and release.** Mutable action tags and image tags were a
+    path into jobs holding publish rights, and into the CI of anyone using the Action
+    (#129).
+  - **Report:** [`docs/security/2026-12-12-adversarial-review.md`](../security/2026-12-12-adversarial-review.md).
