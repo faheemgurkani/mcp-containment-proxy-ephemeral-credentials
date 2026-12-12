@@ -30,6 +30,10 @@ From an external adversarial audit of 0.2.0 (#125).
   `serve` re-reads `sessions.yaml` when it changes (an unreadable change refuses every
   token). Tokens used to work until the file was edited *and* the proxy restarted (#156).
 
+- **Unicode in names and paths:** controls, bidi, zero-width, tag and separator
+  characters, and anything NFKC would change, are refused. `acme/x／..／..／other`
+  (U+FF0F) passed `acme/*` and becomes `acme/x/../../other` wherever NFKC is applied (#167).
+
 **Security fixes in `mcp-blast`**
 - **Scorecard markdown** escapes what the services observed. A request path with `%0A`
   could add a forged heading or level to the report and the Action's step summary;
