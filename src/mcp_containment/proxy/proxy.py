@@ -77,6 +77,7 @@ class ProxyConfig:
     upstream_env: dict[str, str] | None = None
     upstream_token: str | None = None
     allowed_hosts: list[str] | None = None
+    allowed_origins: list[str] | None = None  # browser Origin values; none = any absent
     heartbeat_s: float = 5.0
     # Re-read the upstream's tool list before a call at most this often (0 = every call).
     # Every call costs one extra round trip; a TTL lets a changed tool through for up to
@@ -361,7 +362,9 @@ def build_app(cfg: ProxyConfig) -> Starlette:
     server = Server("mcp-contain", on_list_tools=proxy.list_tools, on_call_tool=proxy.call_tool)
     security = (
         TransportSecuritySettings(
-            enable_dns_rebinding_protection=True, allowed_hosts=cfg.allowed_hosts
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=cfg.allowed_hosts,
+            allowed_origins=cfg.allowed_origins or [],
         )
         if cfg.allowed_hosts
         else None

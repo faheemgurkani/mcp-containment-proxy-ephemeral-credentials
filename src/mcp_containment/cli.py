@@ -35,6 +35,21 @@ def _write_private(path: Path, data: bytes) -> None:
 SECRET_ENV_PREFIX = "MCP_CONTAIN_SECRET_"  # noqa: S105 - a variable-name prefix, not a secret
 
 
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def host_rules(host: str, allowed: list[str]) -> tuple[list[str] | None, list[str] | None]:
+    """Accepted Host and Origin headers. Without --allowed-host, a loopback bind accepts
+    only loopback names, so a web page that rebinds its own name to 127.0.0.1 is refused
+    (#131); the MCP SDK would do this itself only if it knew the bind address."""
+    if allowed:
+        return allowed, None
+    if host not in LOOPBACK:
+        return None, None
+    hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
+    return hosts, [f"http://{h}" for h in hosts]
+
+
 def upstream_environment(pairs: list[str]) -> dict[str, str] | None:
     """The stdio tool server's environment: the MCP SDK's safe default set plus the
     explicit ``KEY=VALUE`` pairs, never the proxy's own environment (#127). The proxy
@@ -312,6 +327,14 @@ def serve(
     admin_token, introspect_token = token(admin_token_file), token(introspect_token_file)
     upstream_bearer = token(upstream_token_file)
 
+    accepted_hosts, accepted_origins = host_rules(host, allowed_host)
+    if accepted_hosts is None:
+        typer.echo(
+            f"warning: listening on {host} with no --allowed-host: any Host header is "
+            "accepted; name the hosts clients use",
+            err=True,
+        )
+
     store: SecretStore | None = None
     if secrets_file is not None and secrets_env:
         raise typer.BadParameter("use either --secrets-file or --secrets-env")
@@ -349,7 +372,8 @@ def serve(
         approval_timeout_s=approval_timeout,
         upstream_env=env,
         upstream_token=upstream_bearer,
-        allowed_hosts=allowed_host or None,
+        allowed_hosts=accepted_hosts,
+        allowed_origins=accepted_origins,
         heartbeat_s=heartbeat,
         pin_ttl_s=pin_ttl,
         honeytokens=registry,

@@ -17,6 +17,10 @@ From an external adversarial audit of 0.2.0 (#125).
   `--allow-shared-key-files`) or write them (always), and tokens shorter than 16
   characters. A world-readable signing key let any local user mint credentials (#128).
 
+- **DNS rebinding:** on a loopback bind with no `--allowed-host`, the proxy now accepts
+  only loopback names in `Host` and `Origin` (421/403 otherwise). It used to accept any
+  (#131).
+
 **Changed behaviour**
 - A stdio tool server that relied on inheriting variables from the shell that started
   `serve` must now receive them with `--upstream-env KEY=VALUE`.
