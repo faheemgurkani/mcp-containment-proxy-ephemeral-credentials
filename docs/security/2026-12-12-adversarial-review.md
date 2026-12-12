@@ -5,6 +5,11 @@ An outside-in and inside-out audit of the containment proxy (`mcp-contain`), the
 at release 0.2.0. Epic: #125. A plain-language version is in
 [2026-12-12-attacks-explained.md](2026-12-12-attacks-explained.md).
 
+> **Follow-up:** [round 2](2026-12-13-round-2-sister-findings.md) re-tested this repository
+> against the sister project's audit and found what this round missed: the ledger flood,
+> the TestPyPI install, session expiry, the model's container privileges and Unicode in
+> names (epic #158).
+
 ## Scope and rules of engagement
 
 - **Targets:** this repository at `aead4b4` (0.2.0); its CI and release workflows; the
