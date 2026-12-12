@@ -76,7 +76,8 @@ services:
               --honeytokens=/run/lab/honeytokens.json, --admin-token-file=/run/lab/admin.token,
               --introspect-token-file=/run/lab/introspect.token,
               --admin-host=172.31.250.10, --admin-port=8001,
-              --host=0.0.0.0, --port=8000, --allowed-host=proxy:*, --heartbeat=2]
+              --host=0.0.0.0, --port=8000, --allowed-host=proxy:*, --heartbeat=2,
+              --allow-shared-key-files]  # 0644 files on a zone-only read-only mount
     volumes: [proxy_state:/var/lib/proxy, ../.run/proxy:/run/lab:ro]
     networks:
       agent_net: {}

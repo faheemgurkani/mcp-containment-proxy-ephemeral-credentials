@@ -38,6 +38,14 @@ in `--secrets-file` (mode 600) or `MCP_CONTAIN_SECRET_*` and name them in the po
 `secret:`, so a tool gets one only for the calls that need it. `serve` refuses an
 `--upstream-env` name that starts with `MCP_CONTAIN_SECRET_`.
 
+`serve` also refuses to start if another user could read or change its keys:
+`signing.pem` (whoever reads it can mint credentials your services accept), `ledger.key`
+(whoever reads it can rewrite the ledger so that it still verifies) and the token files.
+`keygen` and `init` write them mode 600; keep them that way. In a container, run as the
+files' owner (`docker run --user "$(id -u)" ...`), or keep them 0644 on a read-only mount
+that only the proxy's container sees and pass `--allow-shared-key-files`. Files others can
+*write* are refused either way, and tokens must be at least 16 characters.
+
 ### Write the policy
 
 `mcp-contain/policy.yaml` is default-deny: a tool that is not listed cannot be called.

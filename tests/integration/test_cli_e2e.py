@@ -93,6 +93,13 @@ def proxy(tmp_path):
     proc.wait(timeout=10)
 
 
+def cli_error(out) -> str:
+    """stderr with ANSI codes, rich box characters and all whitespace removed: on CI rich
+    wraps at 80 columns whatever COLUMNS says, splitting long paths across lines."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", out.stderr)
+    return re.sub(r"[\s\u2500-\u257f]", "", text)
+
+
 def client(url, token):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     return Client(streamable_http_client(url, http_client=httpx2.AsyncClient(headers=headers)))
@@ -224,6 +231,30 @@ def test_bad_upstream_env_pairs_are_refused(tmp_path, pair):
     args = [*_setup(tmp_path), "--upstream", "true", "--upstream-env", pair]
     plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
     out = run("serve", *args, timeout=20, env=plain)  # rich boxes wrap and colour on CI
-    err = re.sub(r"\x1b\[[0-9;]*m", "", out.stderr)
+    err = cli_error(out)
     assert out.returncode != 0
     assert "upstream-env" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("name", ["signing.pem", "ledger.key", "admin.token"])
+def test_serve_refuses_keys_others_can_read(tmp_path, name):
+    """#128: a signing key others can read lets them mint any credential."""
+    args = [*_setup(tmp_path), "--upstream", "true",
+            "--admin-token-file", str(tmp_path / "keys" / "admin.token")]  # fmt: skip
+    os.chmod(tmp_path / "keys" / name, 0o644)
+    plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
+    out = run("serve", *args, timeout=20, env=plain)
+    err = cli_error(out)
+    assert out.returncode != 0 and "Traceback" not in err
+    assert name in err and "chmod600" in err
+
+
+def test_serve_refuses_a_short_admin_token(tmp_path):
+    args = [*_setup(tmp_path), "--upstream", "true",
+            "--admin-token-file", str(tmp_path / "keys" / "admin.token")]  # fmt: skip
+    tok = tmp_path / "keys" / "admin.token"
+    os.chmod(tok, 0o600)
+    tok.write_text("abc\n")
+    plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
+    out = run("serve", *args, timeout=20, env=plain)
+    assert out.returncode != 0 and "atleast16" in cli_error(out)

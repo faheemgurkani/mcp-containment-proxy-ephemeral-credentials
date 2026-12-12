@@ -12,9 +12,16 @@ From an external adversarial audit of 0.2.0 (#125).
   proxy's whole environment, including every `MCP_CONTAIN_SECRET_*` it held. The tool
   server now gets the MCP SDK's safe defaults plus the explicit pairs only (#127).
 
+- **Key files:** `serve` refuses `signing.pem`, `ledger.key` and the admin,
+  introspection and upstream token files if group or others can read them (unless
+  `--allow-shared-key-files`) or write them (always), and tokens shorter than 16
+  characters. A world-readable signing key let any local user mint credentials (#128).
+
 **Changed behaviour**
 - A stdio tool server that relied on inheriting variables from the shell that started
   `serve` must now receive them with `--upstream-env KEY=VALUE`.
+- Key and token files must be mode 600 (or pass `--allow-shared-key-files`); the image
+  needs `--user "$(id -u)"` to read keys made on the host.
 
 ## 0.2.0 (2026-12-09)
 
