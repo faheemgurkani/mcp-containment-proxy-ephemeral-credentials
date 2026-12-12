@@ -103,3 +103,73 @@ def _tool(rule):
 def test_invalid_policies_refuse_to_load(bad):
     with pytest.raises(ValidationError):
         Policy.model_validate(bad)
+
+
+ECMA = Policy.model_validate({"version": 1, "roles": {"dev": {"tools": {
+    "git_read": {"resource": {"arg": "repo", "kind": "name", "allow": ["acme/*"]}},
+    "read_file": {"resource": {"arg": "path", "kind": "path", "allow": ["/ws/**"]}},
+    "fetch": {"resource": {"arg": "url", "kind": "url", "allow": ["docs.lab/guide"]}},
+}}}})  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("tool", "arg", "value"),
+    [
+        ("git_read", "repo", "acme/api\n"),  # Python's `$` matches before a final newline
+        ("git_read", "repo", "acme/api\r"),
+        ("git_read", "repo", "acme/api\x00"),
+        ("git_read", "repo", "acme/api\u2028"),
+        ("read_file", "path", "/ws/a\n"),
+        ("read_file", "path", "/ws/a\n/../../etc/passwd"),
+        ("fetch", "url", "http://docs.lab/guide\n"),
+        ("fetch", "url", "http://docs.lab/guide%0a"),
+    ],
+)
+def test_a_trailing_newline_or_control_character_never_matches(tool, arg, value):
+    """#166, re-test of mcp-gateway-lab #39: there, Python's `re` let "C1001\\n" match
+    ^C\\d{4,8}$. Here patterns are globs matched with fullmatch, and normalisers refuse
+    control characters; both must keep holding."""
+    d = PolicyEngine(ECMA).decide("alice", "dev", tool, {arg: value})
+    assert not d.allowed and d.reason == Deny.RESOURCE_NOT_ALLOWED
+
+
+def test_non_ascii_digits_are_just_characters_in_a_name():
+    """`*` is one name segment of any characters; the token is bound to the exact string,
+    so `acme/\u0661` (an Arabic-Indic one) reaches the service as itself, not as `acme/1`."""
+    d = PolicyEngine(ECMA).decide("alice", "dev", "git_read", {"repo": "acme/\u0661"})
+    assert d.allowed and d.resource == "acme/\u0661"
+
+
+UNICODE_TRICKS = {
+    "next line U+0085": "\u0085", "line separator": "\u2028", "paragraph separator": "\u2029",
+    "no-break space": "\u00a0", "zero-width space": "\u200b", "BOM": "\ufeff",
+    "right-to-left override": "\u202e", "isolate": "\u2066", "tag character": "\U000e0041",
+    "private use": "\ue000",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("ch", list(UNICODE_TRICKS.values()), ids=list(UNICODE_TRICKS))
+@pytest.mark.parametrize(("tool", "arg", "template"), [
+    ("git_read", "repo", "acme/ap{}i"), ("read_file", "path", "/ws/a{}b")])  # fmt: skip
+def test_unicode_controls_and_invisibles_are_refused(tool, arg, template, ch):
+    """#167: a name or path someone cannot see correctly is one they cannot approve."""
+    d = PolicyEngine(ECMA).decide("alice", "dev", tool, {arg: template.format(ch)})
+    assert not d.allowed and d.reason == Deny.RESOURCE_NOT_ALLOWED
+
+
+@pytest.mark.parametrize(("tool", "arg", "value"), [
+    ("git_read", "repo", "acme/x\uff0f..\uff0f..\uff0fother-org\uff0fsecrets"),
+    ("read_file", "path", "/ws/a\uff0f..\uff0f..\uff0fetc\uff0fpasswd"),
+    ("git_read", "repo", "acme/\uff41pi"),  # fullwidth 'a'
+    ("git_read", "repo", "acme/cafe\u0301"),  # decomposed: NFKC composes it
+])  # fmt: skip
+def test_values_that_nfkc_would_change_are_refused(tool, arg, value):
+    """#167: acme/x\uff0f..\uff0fother passes acme/* as one segment, and becomes acme/x/../other
+    in any service that applies NFKC. Refuse what could mean another."""
+    d = PolicyEngine(ECMA).decide("alice", "dev", tool, {arg: value})
+    assert not d.allowed and d.reason == Deny.RESOURCE_NOT_ALLOWED
+
+
+@pytest.mark.parametrize("value", ["acme/caf\u00e9", "acme/\u0661", "acme/\u6587\u4ef6"])
+def test_ordinary_non_ascii_names_still_work(value):
+    assert PolicyEngine(ECMA).decide("alice", "dev", "git_read", {"repo": value}).allowed
