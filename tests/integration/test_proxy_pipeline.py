@@ -47,6 +47,10 @@ POLICY = {
                     "approval": True,
                 },
                 "deploy_status": {"secret": "deploy"},
+                "deploy_logs": {
+                    "secret": "deploy",
+                    "grant": {"audience": "logs", "scopes": ["logs:read"], "ttl_s": 60},
+                },
             },
         },
         "viewer": {"tools": {"read_file": {"budget": {"calls_per_minute": 1}}}},
@@ -251,3 +255,35 @@ async def test_pin_ttl_skips_the_tool_list_round_trip(tmp_path):
         for _ in range(3):
             await call(proxy, "alice", "read_file", path="/ws/a")
         assert calls == 4  # one refresh, then cached
+
+
+async def test_upstream_error_is_redacted_and_recorded(tmp_path):
+    """#126: a JSON-RPC error from the tool server is a second way out for a secret. It
+    must be redacted like a result, and the ledger must still record the call."""
+    async with running_proxy(tmp_path) as proxy:
+        r = await call(proxy, "alice", "deploy_logs")
+        dumped = r.model_dump_json()
+        assert r.is_error and "upstream error" in text(r)
+        assert DEPLOY_SECRET not in dumped and "eyJ" not in dumped
+        assert "[REDACTED]" in text(r)
+        log = (tmp_path / "ledger.jsonl").read_text()
+        events = [json.loads(x) for x in log.splitlines()]
+        results = [e for e in events if e["type"] == "call.result"]
+        assert results and results[-1]["payload"]["is_error"] is True
+        assert results[-1]["payload"].get("upstream_error") is True
+        assert any(e["type"] == "output.redaction" for e in events)
+        assert DEPLOY_SECRET not in log and "eyJ" not in log
+
+
+async def test_upstream_crash_gives_a_fixed_message(tmp_path):
+    """#126: any other upstream failure returns no upstream text at all."""
+    async with running_proxy(tmp_path) as proxy:
+        upstream, _ = proxy.p._ready()
+
+        async def boom(*a, **k):
+            raise RuntimeError(f"socket died while sending {DEPLOY_SECRET}")
+
+        upstream.call_tool = boom
+        r = await call(proxy, "alice", "deploy_status")
+        assert r.is_error and DEPLOY_SECRET not in r.model_dump_json()
+        assert "upstream unavailable" in text(r)
