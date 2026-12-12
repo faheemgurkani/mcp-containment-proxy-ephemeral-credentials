@@ -8,6 +8,13 @@ From an external adversarial audit of 0.2.0 (#125).
 - **Upstream errors** are redacted and recorded. A JSON-RPC error from the tool server
   reached the agent untouched, so a secret or credential the tool echoed in an error
   leaked (R2), and the ledger had no result for the call (#126).
+- **Custody of secrets:** a single `--upstream-env` gave the stdio tool server the
+  proxy's whole environment, including every `MCP_CONTAIN_SECRET_*` it held. The tool
+  server now gets the MCP SDK's safe defaults plus the explicit pairs only (#127).
+
+**Changed behaviour**
+- A stdio tool server that relied on inheriting variables from the shell that started
+  `serve` must now receive them with `--upstream-env KEY=VALUE`.
 
 ## 0.2.0 (2026-12-09)
 

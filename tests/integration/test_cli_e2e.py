@@ -1,6 +1,8 @@
 """End to end: MCP client -> mcp-contain serve (real process, HTTP) -> demo tools (stdio)."""
 
+import json
 import os
+import re
 import shlex
 import socket
 import subprocess
@@ -163,3 +165,65 @@ def test_init_creates_a_working_setup(tmp_path):
     assert "${MCP_CONTAIN_TOKEN}" in (d / "mcp.json").read_text()
     assert "mcp-contain serve" in out.stdout
     assert run("init", "--dir", str(d)).returncode != 0  # never overwrites
+
+
+def _serve_until_up(args, env):
+    port = free_port()
+    proc = subprocess.Popen([str(BIN), "serve", *args, "--port", str(port)], env=env)
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            return proc, port
+        except OSError:
+            if proc.poll() is not None:
+                return proc, None
+            time.sleep(0.1)
+    proc.kill()
+    pytest.fail("proxy did not start")
+
+
+def _setup(tmp_path):
+    keys = tmp_path / "keys"
+    assert run("keygen", "--dir", str(keys)).returncode == 0
+    sessions = tmp_path / "sessions.yaml"
+    run("issue-token", "--sessions", str(sessions), "--principal", "alice", "--role", "developer")
+    (tmp_path / "policy.yaml").write_text(yaml.safe_dump(POLICY))
+    return [
+        "--policy", str(tmp_path / "policy.yaml"), "--sessions", str(sessions),
+        "--signing-key", str(keys / "signing.pem"), "--ledger-key", str(keys / "ledger.key"),
+        "--ledger", str(tmp_path / "ledger.jsonl"),
+    ]  # fmt: skip
+
+
+def test_tool_server_never_sees_custody_secrets(tmp_path):
+    """#127: one --upstream-env used to hand the tool server the proxy's whole
+    environment, including every MCP_CONTAIN_SECRET_* it holds in custody."""
+    dump = tmp_path / "tool-env.json"
+    wrapper = Path(__file__).parents[1] / "data" / "env_dump_upstream.py"
+    upstream = shlex.join([sys.executable, str(wrapper), str(dump)])
+    env = {**os.environ, "MCP_CONTAIN_SECRET_DEPLOY": "custody-only-0123456789",
+           "OPERATOR_CLOUD_KEY": "operator-only-0123456789"}  # fmt: skip
+    args = [*_setup(tmp_path), "--upstream", upstream, "--secrets-env",
+            "--upstream-env", "DEMO_ISSUER=mcp-contain"]  # fmt: skip
+    proc, port = _serve_until_up(args, env)
+    try:
+        assert port is not None, "proxy exited"
+        seen = json.loads(dump.read_text())
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    assert seen.get("DEMO_ISSUER") == "mcp-contain"  # the explicit pair arrives
+    assert "MCP_CONTAIN_SECRET_DEPLOY" not in seen
+    assert "OPERATOR_CLOUD_KEY" not in seen
+    assert "custody-only-0123456789" not in json.dumps(seen)
+
+
+@pytest.mark.parametrize("pair", ["NOEQUALS", "=value", "MCP_CONTAIN_SECRET_X=v"])
+def test_bad_upstream_env_pairs_are_refused(tmp_path, pair):
+    args = [*_setup(tmp_path), "--upstream", "true", "--upstream-env", pair]
+    plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
+    out = run("serve", *args, timeout=20, env=plain)  # rich boxes wrap and colour on CI
+    err = re.sub(r"\x1b\[[0-9;]*m", "", out.stderr)
+    assert out.returncode != 0
+    assert "upstream-env" in err and "Traceback" not in err
