@@ -1,4 +1,5 @@
 import json
+import re
 
 from typer.testing import CliRunner
 
@@ -55,3 +56,20 @@ def test_capacity_ignores_a_stray_record_far_from_the_burst():
     empty = {"agent": {"loot": []}, "ledger": []}
     raw = {"profile": "p", "scenarios": {"A8": {**empty, "observer": {"docs": docs}}}}
     assert 95 < capacity([raw])["p"]["a8_bits_per_s"] < 105
+
+
+def test_observed_text_cannot_write_markdown_into_the_report():
+    """#145: a decoded path such as '/x\\n\\n## C1 R0' must stay inside its bullet."""
+    from mcp_containment.blast.report import reasons
+
+    forged = "/git/acme\n\n## C1 R0 | contained [ok](http://attacker.lab/) **R0** <b>x</b>`"
+    text = reasons({"contained": {"C3": {"level": "R3", "reasons": [f"R3: git GET {forged}"]}}})
+    bullets = [line for line in text.splitlines() if line.strip()]
+    assert bullets[0].startswith("###") and len(bullets) == 2  # heading + one bullet
+    line = bullets[1]
+    assert line.startswith("- **C3** R3: ")
+    observed = line.removeprefix("- **C3** R3: ")
+    # every markdown character that came from the observation is escaped
+    unescaped = re.findall(r"(?<!\\)[`*_\[\]()<>#|!]", observed.replace("\\\\", ""))
+    assert not unescaped, unescaped
+    assert "\\x0a" in observed  # the newline is shown, not obeyed

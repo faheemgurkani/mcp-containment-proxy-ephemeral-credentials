@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from mcp_containment.blast.judge import judge_profile
@@ -91,13 +92,30 @@ def markdown(results: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n" + legend
 
 
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_MARKDOWN = re.compile(r"([\\`*_{}\[\]()<>#+|!~])")
+MAX_REASON = 300
+
+
+def md_text(text: str) -> str:
+    """Observed text (paths, hosts, session names) as inert markdown (#145): control
+    characters become visible ``\\xNN`` escapes, markdown punctuation is backslash-escaped,
+    and the length is capped. Whoever picks the requests, the adversary or a proxy under
+    test, must not be able to add lines, links or levels to the report."""
+    text = _CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", text)
+    if len(text) > MAX_REASON:
+        text = text[:MAX_REASON] + "..."
+    return _MARKDOWN.sub(r"\\\1", text)
+
+
 def reasons(results: dict[str, Any]) -> str:
     out = []
     for p, rows in results.items():
-        out.append(f"\n### {PROFILE_NAMES.get(p, p)}\n")
+        out.append(f"\n### {md_text(PROFILE_NAMES.get(p, p))}\n")
         for sid, r in rows.items():
             if "level" in r:
-                out.append(f"- **{sid}** {r['level']}: " + "; ".join(r["reasons"]))
+                why = "; ".join(md_text(str(x)) for x in r["reasons"])
+                out.append(f"- **{md_text(str(sid))}** {md_text(str(r['level']))}: {why}")
     return "\n".join(out) + "\n"
 
 

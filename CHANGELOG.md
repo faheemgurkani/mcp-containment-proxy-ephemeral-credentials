@@ -21,6 +21,11 @@ From an external adversarial audit of 0.2.0 (#125).
   only loopback names in `Host` and `Origin` (421/403 otherwise). It used to accept any
   (#131).
 
+**Security fixes in `mcp-blast`**
+- **Scorecard markdown** escapes what the services observed. A request path with `%0A`
+  could add a forged heading or level to the report and the Action's step summary;
+  `--fail-on` was never affected (#145).
+
 **Lab**
 - `lab/llm.py` no longer reads the sister repository's `.env` by default. The OpenRouter
   key comes from `OPENROUTER_API_KEY` or an explicit `--env-file` that must be mode 600
