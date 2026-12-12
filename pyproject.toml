@@ -22,7 +22,7 @@ classifiers = [
 # Runtime dependencies are added milestone by milestone (see docs/PLAN.md).
 dependencies = [
     "jsonschema>=4.20",
-    "mcp-gateway-lab>=0.3,<0.4",
+    "mcp-gateway-lab>=0.3,<0.5",
     "pydantic>=2.7",
     "pyjwt[crypto]>=2.10",
     "pyyaml>=6",
