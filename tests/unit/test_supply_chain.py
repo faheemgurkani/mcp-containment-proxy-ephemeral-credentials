@@ -164,3 +164,15 @@ def test_no_secret_shaped_strings_ever_committed():
             hits += [f"{commit}: {m.group()[:12]}..." for m in SECRET_SHAPES.finditer(line)
                      if m.group() not in KNOWN_FAKES]  # fmt: skip
     assert not hits, hits
+
+
+def test_checkouts_do_not_keep_the_token():
+    """#171: actions/checkout writes GITHUB_TOKEN into .git/config unless told not to, and
+    every later step of the job (the lab, a docker build of the tree) can read it."""
+    for path in WORKFLOWS:
+        lines = path.read_text().splitlines()
+        for i, line in enumerate(lines):
+            if "uses: actions/checkout@" not in line:
+                continue
+            block = "\n".join(lines[i + 1 : i + 5])
+            assert "persist-credentials: false" in block, f"{path.name}:{i + 1}"
