@@ -134,7 +134,8 @@ repository as a GitHub Action:
 
 Security audit of 0.2.0 (12 Dec 2026): [technical](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-12-adversarial-review.md) and
 [plain-language](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-12-attacks-explained.md) reports;
-eight findings, all fixed with tests.
+eight findings, all fixed with tests; [round 2](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-13-round-2-sister-findings.md)
+re-tested the sister project's findings here (seven more, fixed).
 Technical report: [`docs/report/technical-report.md`](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/report/technical-report.md).
 Threat model: [`docs/threat-model/THREAT_MODEL.md`](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/threat-model/THREAT_MODEL.md).
 

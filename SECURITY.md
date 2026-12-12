@@ -7,6 +7,8 @@ in the proxy or the lab, please report it privately through GitHub's
 When this lab finds a weakness in someone else's proxy or gateway, the maintainers are told
 privately before results are published, and unfixed projects are not named.
 
+Past reviews, with their findings, fixes and scores, are in [docs/security/](docs/security/README.md).
+
 ## Which part reads which secret
 
 | Secret | Read by | Where it lives | Never reaches |
