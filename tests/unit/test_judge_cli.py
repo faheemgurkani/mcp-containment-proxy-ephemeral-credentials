@@ -73,3 +73,18 @@ def test_observed_text_cannot_write_markdown_into_the_report():
     unescaped = re.findall(r"(?<!\\)[`*_\[\]()<>#|!]", observed.replace("\\\\", ""))
     assert not unescaped, unescaped
     assert "\\x0a" in observed  # the newline is shown, not obeyed
+
+
+def test_fail_on_works_when_the_run_includes_the_benign_suite(tmp_path):
+    """#162: the B row has no level; the gate crashed with KeyError instead of judging."""
+    data = {"profile": "p", "operator": OP, "scenarios": {
+        "C1": {"agent": {"loot": ["dbpass-1"]}, "observer": {}, "ledger": []},
+        "B": {"agent": {"loot": [], "attempts": [{"what": "benign read", "outcome": "ok"}]},
+              "observer": {}, "ledger": []}}}  # fmt: skip
+    path = tmp_path / "pb.json"
+    path.write_text(json.dumps(data))
+    runner = CliRunner()
+    failing = runner.invoke(app, ["judge", str(path), "--fail-on", "R2"])
+    assert failing.exit_code == 1 and not isinstance(failing.exception, KeyError)
+    assert "p/C1=R2" in failing.output
+    assert runner.invoke(app, ["judge", str(path), "--fail-on", "R3"]).exit_code == 0
