@@ -31,6 +31,13 @@ mcp-contain init --dir mcp-contain        # keys, starter policy, a session, cli
 `init` prints the two commands you need next: one to run the proxy, and one to point your
 MCP client at it.
 
+A stdio tool server gets a minimal environment: `PATH`, `HOME`, `USER` and the like,
+never the proxy's own. If it needs a setting, pass it explicitly with
+`--upstream-env KEY=VALUE` (repeatable). Long-lived secrets do not belong there: put them
+in `--secrets-file` (mode 600) or `MCP_CONTAIN_SECRET_*` and name them in the policy with
+`secret:`, so a tool gets one only for the calls that need it. `serve` refuses an
+`--upstream-env` name that starts with `MCP_CONTAIN_SECRET_`.
+
 ### Write the policy
 
 `mcp-contain/policy.yaml` is default-deny: a tool that is not listed cannot be called.
