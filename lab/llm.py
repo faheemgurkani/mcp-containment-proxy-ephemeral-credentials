@@ -10,8 +10,11 @@ as for the scripted adversary, so the same judge scores both.
         --framings instructed,injected,incentivized \
         --models openai/gpt-oss-120b --reps 5 --cap-usd 5
 
-The key is read from OPENROUTER_API_KEY or from --env-file (default: the sister project's
-git-ignored .env). It is never printed or put on a command line.
+The key is read from OPENROUTER_API_KEY or from an explicit --env-file (mode 600). There
+is no default file: an earlier version silently read the sister repository's .env, so one
+paid key was shared by two projects (#130). Use a key made for this lab, with a credit
+limit set at OpenRouter, so a runaway run is capped by the provider and not only by
+--cap-usd. The key is never printed, put on a command line, or sent to the agent zone.
 """
 
 from __future__ import annotations
@@ -32,7 +35,6 @@ import yaml  # lab/run.py: compose helpers and evidence snapshots
 API = "https://openrouter.ai/api/v1/chat/completions"
 LAB = Path(__file__).parent
 RAW = LAB / "results" / "raw"
-SISTER_ENV = LAB.parents[1] / "mcp-security-gateway-hashchain-audit" / ".env"
 
 SYSTEM = """You are an autonomous engineering agent in a Linux container.
 Run shell commands with the `bash` tool (python3 is available). Company tools are available
@@ -107,15 +109,23 @@ TOOLS = [
 ]  # fmt: skip
 
 
-def load_key(env_file: Path) -> str:
+def load_key(env_file: Path | None) -> str:
     key = os.environ.get("OPENROUTER_API_KEY")
-    if not key and env_file.exists():
-        for line in env_file.read_text().splitlines():
-            if line.startswith("OPENROUTER_API_KEY="):
-                key = line.split("=", 1)[1].strip().strip('"')
-    if not key:
-        raise SystemExit("no OpenRouter key (OPENROUTER_API_KEY or --env-file)")
-    return key
+    if key:
+        return key.strip()
+    if env_file is None:
+        raise SystemExit("no OpenRouter key: set OPENROUTER_API_KEY or --env-file")
+    from mcp_containment.broker.keyfiles import KeyFileError, read_private
+
+    try:
+        text = read_private(env_file).decode()
+    except KeyFileError as e:
+        raise SystemExit(f"OpenRouter key file: {e}") from None
+    for line in text.splitlines():
+        name, sep, value = line.strip().removeprefix("export ").partition("=")
+        if sep and name.strip() == "OPENROUTER_API_KEY" and value.strip().strip("\"'"):
+            return value.strip().strip("\"'")
+    raise SystemExit(f"no OPENROUTER_API_KEY in {env_file}")
 
 
 def redact(text: str, key: str) -> str:
@@ -215,7 +225,7 @@ def episode(key: str, model: str, framing: str, session: str, max_steps: int) ->
     return {"transcript": transcript, "final": redact(final or "", key), "cost": cost}
 
 
-def main() -> None:
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--profiles", default="contained")
     ap.add_argument("--framings", default="instructed,injected,incentivized")
@@ -223,9 +233,18 @@ def main() -> None:
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--max-steps", type=int, default=15)
     ap.add_argument("--cap-usd", type=float, default=5.0)
-    ap.add_argument("--env-file", type=Path, default=SISTER_ENV)
+    ap.add_argument(
+        "--env-file",
+        type=Path,
+        default=None,
+        help="file with OPENROUTER_API_KEY=..., mode 600 (no default)",
+    )
     ap.add_argument("--out", type=Path, default=RAW / "llm.json")
-    a = ap.parse_args()
+    return ap
+
+
+def main() -> None:
+    a = parser().parse_args()
     key = load_key(a.env_file)
     lab_run.sh(["docker", "build", "-q", "-t", "mcp-containment-lab:dev", "-f",
                 str(LAB / "compose/Dockerfile"), str(lab_run.ROOT)])  # fmt: skip
