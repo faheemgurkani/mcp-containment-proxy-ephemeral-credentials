@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+From an external adversarial audit of 0.2.0 (#125).
+
+**Security fixes in `mcp-contain`**
+- **Upstream errors** are redacted and recorded. A JSON-RPC error from the tool server
+  reached the agent untouched, so a secret or credential the tool echoed in an error
+  leaked (R2), and the ledger had no result for the call (#126).
+
 ## 0.2.0 (2026-12-09)
 
 An adversarial re-evaluation: 0.1.0's headline result was attacked with scenarios written

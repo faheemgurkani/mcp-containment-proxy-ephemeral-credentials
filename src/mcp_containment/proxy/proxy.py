@@ -4,7 +4,7 @@ Every tools/call runs this pipeline; each step can only refuse, never widen:
 
     session -> identity fields -> tool pin -> killed? -> policy -> budget -> approval
       -> mint credential -> ledger (fail closed) -> forward with credential in _meta
-      -> redact result -> ledger -> return
+      -> redact result (or the upstream's error message) -> ledger -> return
 
 The agent's own ``_meta`` is never forwarded, so it cannot plant a credential or a
 secret for the tool. Credentials and injected secrets go only to the tool and are
@@ -27,6 +27,7 @@ from mcp import Client, StdioServerParameters
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server, ServerRequestContext
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.exceptions import MCPError
 from mcp.types import (
     CallToolRequestParams,
     CallToolResult,
@@ -91,6 +92,11 @@ def _bearer(ctx: ServerRequestContext) -> str | None:
         return None
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     return token.strip() if scheme.lower() == "bearer" else None
+
+
+def _failed(text: str) -> CallToolResult:
+    """The tool ran (or tried to) and failed; ``text`` is redacted before it is returned."""
+    return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
 
 
 def _refuse(reason: str) -> CallToolResult:
@@ -279,7 +285,17 @@ class ContainmentProxy:
 
         upstream, _ = self._ready()
         started = time.monotonic()
-        result = await upstream.call_tool(tool, args, meta=meta)  # agent _meta dropped
+        upstream_error = False
+        try:
+            result = await upstream.call_tool(tool, args, meta=meta)  # agent _meta dropped
+        except MCPError as e:
+            # A JSON-RPC error is a second way out for whatever the tool was given (#126):
+            # it goes through the same redaction as a result and is recorded like one.
+            upstream_error = True
+            result = _failed(f"upstream error: {e.error.message}")  # error.data dropped
+        except Exception:  # noqa: BLE001 - never pass upstream text the redactor has not seen
+            upstream_error = True
+            result = _failed("upstream unavailable")
         result, redactions, out_bytes = self._redact(result, per_call)
         self.cfg.budgets.record_output(principal.name, out_bytes)
         if self.flow is not None:
@@ -294,6 +310,7 @@ class ContainmentProxy:
                 Event.CALL_RESULT, session, tool=tool, is_error=bool(result.is_error),
                 result_sha256=_sha256(payload), bytes_out=out_bytes,
                 ms=int((time.monotonic() - started) * 1000),
+                **({"upstream_error": True} if upstream_error else {}),
             )  # fmt: skip
         except AuditWriteError:
             return _refuse("executed, but the result could not be recorded; result withheld")

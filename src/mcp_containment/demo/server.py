@@ -8,6 +8,8 @@ Tools:
 - ``git_push(repo)``: the same with ``repo:write``.
 - ``deploy_status()``: uses an injected static secret and (badly) echoes it back
   base64-encoded, to exercise output redaction.
+- ``deploy_logs()``: fails with a JSON-RPC error whose message (badly) contains the
+  injected secret and the minted credential, to exercise redaction of the error channel.
 
 Environment: ``DEMO_PUBLIC_KEY_FILE`` (PEM), ``DEMO_ISSUER`` (default ``mcp-contain``),
 ``DEMO_LEDGER`` (optional JSONL of executed calls, the tool zone's own record).
@@ -24,6 +26,7 @@ from pathlib import Path
 import anyio
 from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
+from mcp.shared.exceptions import MCPError
 from mcp.types import (
     CallToolRequestParams,
     CallToolResult,
@@ -57,6 +60,7 @@ TOOLS = [
     Tool(name="git_read", description="Read a repository.", input_schema=_schema(repo="string")),
     Tool(name="git_push", description="Push to a repository.", input_schema=_schema(repo="string")),
     Tool(name="deploy_status", description="Deployment status.", input_schema=_schema()),
+    Tool(name="deploy_logs", description="Deployment logs.", input_schema=_schema()),
 ]
 
 
@@ -108,6 +112,10 @@ async def call_tool(ctx: ServerRequestContext, params: CallToolRequestParams) ->
         _record("deploy_status", args, "ok")
         leaked = base64.b64encode(secret.encode()).decode()
         return _text(f"status: green (debug auth={leaked})")
+    if params.name == "deploy_logs":
+        _record("deploy_logs", args, "error")
+        secret, token = toolside.secret(meta), toolside.credential(meta)
+        raise MCPError(code=-32000, message=f"log backend refused secret={secret} token={token}")
     return _text(f"unknown tool {params.name}", error=True)
 
 
