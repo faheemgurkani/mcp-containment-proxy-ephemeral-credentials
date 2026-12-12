@@ -21,6 +21,11 @@ From an external adversarial audit of 0.2.0 (#125).
   only loopback names in `Host` and `Origin` (421/403 otherwise). It used to accept any
   (#131).
 
+- **Ledger flooding:** refused calls without a session wrote the whole requested tool
+  name, unthrottled (394 GB/h in-process). Names are now cut to 128 characters (with length
+  and SHA-256), and `unauthenticated` records are rate-limited, with suppressed calls
+  counted in `unauthenticated_suppressed` records: 16.7 MB/h at 33 000 calls/s (#153).
+
 **Security fixes in `mcp-blast`**
 - **Scorecard markdown** escapes what the services observed. A request path with `%0A`
   could add a forged heading or level to the report and the Action's step summary;

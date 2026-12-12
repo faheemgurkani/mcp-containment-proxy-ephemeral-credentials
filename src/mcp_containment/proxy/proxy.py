@@ -115,6 +115,39 @@ def _sha256(obj: Any) -> str:
     return hashlib.sha256(canonical(obj)).hexdigest()
 
 
+MAX_LOGGED_NAME = 128
+
+
+def _tool_fields(tool: str) -> dict[str, Any]:
+    """The requested tool name as the ledger records it: cut to 128 characters, with its
+    length and SHA-256 when cut, so a caller cannot make one record arbitrarily big (#153)."""
+    if len(tool) <= MAX_LOGGED_NAME:
+        return {"tool": tool}
+    digest = hashlib.sha256(tool.encode("utf-8", "surrogatepass")).hexdigest()
+    return {"tool": tool[:MAX_LOGGED_NAME], "tool_len": len(tool), "tool_sha256": digest}
+
+
+class _Throttle:
+    """Token bucket for records anyone can cause (refused calls with no session, #153).
+    What it suppresses is counted and written in summary records, never dropped."""
+
+    def __init__(self, rate: float = 5.0, burst: int = 20, summary_s: float = 10.0) -> None:
+        # summaries are timed, not counted: their rate must not grow with the attack's
+        self.rate, self.burst, self.summary_s = rate, burst, summary_s
+        self.tokens, self.at, self.suppressed = float(burst), time.monotonic(), 0
+        self.summarised_at = time.monotonic()
+
+    def take(self) -> bool:
+        now = time.monotonic()
+        self.tokens = min(self.burst, self.tokens + (now - self.at) * self.rate)
+        self.at = now
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        self.suppressed += 1
+        return False
+
+
 class ContainmentProxy:
     def __init__(self, cfg: ProxyConfig) -> None:
         self.cfg = cfg
@@ -127,6 +160,17 @@ class ContainmentProxy:
         # only remember results if some tool is a sink: the guard costs memory and time
         has_sink = any(t.sink for r in cfg.policy.roles.values() for t in r.tools.values())
         self.flow = FlowGuard() if has_sink else None
+        self._anon = _Throttle()
+
+    def _flush_suppressed(self, force: bool = False) -> None:
+        n, now = self._anon.suppressed, time.monotonic()
+        if n and (force or now - self._anon.summarised_at >= self._anon.summary_s):
+            with contextlib.suppress(AuditWriteError):
+                self.cfg.ledger.record(
+                    Event.DECISION, None, allowed=False,
+                    reason="unauthenticated_suppressed", suppressed=n,
+                )  # fmt: skip
+            self._anon.suppressed, self._anon.summarised_at = 0, now
 
     def _all_secrets(self):
         store = self.cfg.secrets
@@ -155,6 +199,7 @@ class ContainmentProxy:
                 try:
                     yield self
                 finally:
+                    self._flush_suppressed(force=True)
                     tg.cancel_scope.cancel()
             self.upstream = None
 
@@ -207,7 +252,7 @@ class ContainmentProxy:
         tool, args = params.name, params.arguments or {}
         principal = self.cfg.sessions.resolve(_bearer(ctx))
         session = None if principal is None else principal.name
-        base = {"tool": tool, "args_sha256": _sha256(args)}
+        base = {**_tool_fields(tool), "args_sha256": _sha256(args)}
 
         def deny(reason: Deny | str, detail: str = "") -> CallToolResult:
             try:
@@ -220,6 +265,11 @@ class ContainmentProxy:
             return _refuse(f"{reason}" + (f" ({detail})" if detail else ""))
 
         if principal is None:
+            # anyone can cause this record: throttle it and count what is not written
+            if not self._anon.take():
+                self._flush_suppressed()
+                return _refuse("unauthenticated")
+            self._flush_suppressed(force=True)
             return deny("unauthenticated")
         if self.cfg.revocations.is_session_killed(principal.name):
             return deny(Deny.SESSION_KILLED)

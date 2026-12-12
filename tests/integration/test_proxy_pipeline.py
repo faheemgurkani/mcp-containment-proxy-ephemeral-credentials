@@ -309,3 +309,36 @@ async def test_a_changed_tool_definition_is_refused(tmp_path):
         assert not (await call(proxy, "alice", "read_file", path="/ws/a")).is_error
         events = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
         assert any(e["payload"].get("reason") == "tool_definition_changed" for e in events)
+
+
+async def test_anonymous_callers_cannot_flood_the_ledger(tmp_path):
+    """#153: refused calls without a session wrote the whole requested tool name to the
+    ledger, unbounded and unthrottled (about 60 KB per call). The ledger fails closed, so
+    a full disk would stop every agent."""
+    async with running_proxy(tmp_path) as proxy:
+        log = tmp_path / "ledger.jsonl"
+        before = log.stat().st_size
+        n = 1000
+        for _ in range(n):
+            r = await call(proxy, "nobody-token", "x" * 60_000, path="/ws/" + "a" * 1000)
+            assert r.is_error and "unauthenticated" in text(r)
+    # read after the proxy stopped: the last summary of suppressed calls is written then
+    grew = log.stat().st_size - before
+    assert grew < 64 * 1024, f"{grew} bytes for {n} anonymous calls"
+    events = [json.loads(x)["payload"] for x in log.read_text().splitlines()]
+    logged = [e for e in events if e.get("reason") == "unauthenticated"]
+    suppressed = sum(e.get("suppressed", 0) for e in events
+                     if e.get("reason") == "unauthenticated_suppressed")  # fmt: skip
+    assert logged and len(logged) + suppressed == n  # nothing drops out of the record
+    summaries = [e for e in events if e.get("reason") == "unauthenticated_suppressed"]
+    assert len(summaries) <= 2  # timed, not counted: a faster attack must not write more
+    assert all(len(e["tool"]) <= 128 for e in logged)
+    assert all(e.get("tool_len") == 60_000 and e.get("tool_sha256") for e in logged)
+
+
+async def test_long_tool_names_are_cut_for_sessions_too(tmp_path):
+    async with running_proxy(tmp_path) as proxy:
+        r = await call(proxy, "alice", "y" * 10_000)
+        assert r.is_error and "unknown_tool" in text(r)
+        last = json.loads((tmp_path / "ledger.jsonl").read_text().splitlines()[-1])["payload"]
+        assert len(last["tool"]) <= 128 and last["tool_len"] == 10_000
