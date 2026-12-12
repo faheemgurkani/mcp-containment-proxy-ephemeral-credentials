@@ -78,5 +78,9 @@ select = ["E", "F", "I", "B", "UP", "S"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S603"]  # fixtures: fake secrets, own CLI
 
+[tool.ruff.lint.isort]
+# fixed, so a test written before its module exists sorts the same way (#156)
+known-first-party = ["mcp_containment"]
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["typer.Option", "typer.Argument"]

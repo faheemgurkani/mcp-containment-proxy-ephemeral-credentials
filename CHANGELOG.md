@@ -26,6 +26,10 @@ From an external adversarial audit of 0.2.0 (#125).
   and SHA-256), and `unauthenticated` records are rate-limited, with suppressed calls
   counted in `unauthenticated_suppressed` records: 16.7 MB/h at 33 000 calls/s (#153).
 
+- **Sessions expire and follow the file:** `issue-token --ttl`, `revoke-token`, and
+  `serve` re-reads `sessions.yaml` when it changes (an unreadable change refuses every
+  token). Tokens used to work until the file was edited *and* the proxy restarted (#156).
+
 **Security fixes in `mcp-blast`**
 - **Scorecard markdown** escapes what the services observed. A request path with `%0A`
   could add a forged heading or level to the report and the Action's step summary;

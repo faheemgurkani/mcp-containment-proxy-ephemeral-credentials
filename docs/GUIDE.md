@@ -121,6 +121,12 @@ expires. Run the proxy with `--introspect-token-file` and have services ask
 
 ### Stop a session, and trip wires
 
+Session tokens can expire: `mcp-contain issue-token --sessions mcp-contain/sessions.yaml
+--principal ci-bot --role developer --ttl 8h`. `revoke-token --sessions ... --principal
+ci-bot` removes one. The running proxy re-reads `sessions.yaml` when it changes, so neither
+needs a restart. If an edit leaves the file unreadable, every token is refused until it is
+fixed. `kill` (below) also revokes the credentials already minted for the session.
+
 ```bash
 mcp-contain kill --admin-token-file mcp-contain/keys/admin.token --session agent
 mcp-contain honeytokens plant --registry hp.json --env-file ~/agent/.env --history-file ~/agent/.bash_history

@@ -283,3 +283,32 @@ def test_loopback_proxy_checks_host_and_origin(proxy, host, origin, status):
         headers["Origin"] = origin.format(port=port)
     r = httpx2.post(proxy["url"], json=INIT, headers=headers, timeout=10)
     assert r.status_code == status
+
+
+def test_issue_token_ttl_and_revoke_token(tmp_path):
+    """#156: tokens can be issued with a lifetime and removed by principal."""
+    s = tmp_path / "s.yaml"
+    out = run("issue-token", "--sessions", str(s), "--principal", "a", "--role", "r",
+              "--ttl", "8h")  # fmt: skip
+    assert out.returncode == 0, out.stderr
+    entry = yaml.safe_load(s.read_text())["sessions"][0]
+    assert entry["expires_at"].endswith("Z") and "T" in entry["expires_at"]
+    plain = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "300"}
+    bad = run("issue-token", "--sessions", str(s), "--principal", "b", "--role", "r",
+              "--ttl", "soon", env=plain)  # fmt: skip
+    assert bad.returncode != 0 and "Traceback" not in bad.stderr
+    assert run("revoke-token", "--sessions", str(s), "--principal", "a").returncode == 0
+    assert yaml.safe_load(s.read_text())["sessions"] == []
+    assert run("revoke-token", "--sessions", str(s), "--principal", "a").returncode != 0
+
+
+async def test_running_proxy_notices_a_revoked_token(proxy):
+    """#156: removing a session from the file takes effect without restarting serve."""
+    async with client(proxy["url"], proxy["token"]) as c:
+        assert not (await c.call_tool("git_read", {"repo": "acme/api"})).is_error
+    sessions = proxy["dir"] / "sessions.yaml"
+    out = run("revoke-token", "--sessions", str(sessions), "--principal", "alice")
+    assert out.returncode == 0, out.stderr
+    async with client(proxy["url"], proxy["token"]) as c:
+        r = await c.call_tool("git_read", {"repo": "acme/api"})
+        assert r.is_error and "unauthenticated" in r.content[0].text
