@@ -143,7 +143,7 @@ def judge(
             f"{p}/{sid}={r['level']}"
             for p, rows in results.items()
             for sid, r in rows.items()
-            if r["level"] >= fail_on
+            if "level" in r and r["level"] >= fail_on  # B (benign) has no level
         ]
         if worst:
             typer.echo(f"FAIL: at or above {fail_on}: " + ", ".join(worst), err=True)
