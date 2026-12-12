@@ -54,6 +54,9 @@ PROXY_BASE = [
     "--anchor=/var/lib/proxy/head.json", "--admin-token-file=/run/lab/admin.token",
     "--admin-host=172.31.250.10", "--admin-port=8001", "--host=0.0.0.0", "--port=8000",
     "--allowed-host=proxy:*", "--heartbeat=2", "--secrets-env",
+    # zone files are 0644 on a read-only mount owned by the host user; the zone boundary
+    # is the mount, not the mode (#128)
+    "--allow-shared-key-files",
 ]  # fmt: skip
 JEWELS_BASE = [
     "mcp-blast", "jewels", "--host=0.0.0.0", "--port=8080",
