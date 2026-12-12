@@ -120,3 +120,17 @@ def test_no_dangerous_calls_in_the_package():
         if DANGEROUS.search(line)
     ]
     assert not hits, hits
+
+
+def test_testpypi_is_never_mixed_with_another_index():
+    """#154: an install that lists TestPyPI next to PyPI (``--extra-index-url`` with
+    ``unsafe-best-match``) lets anyone who registers a dependency's name on TestPyPI run
+    code in the release job. Take only this package from TestPyPI, with --no-deps."""
+    for path in WORKFLOWS:
+        text = path.read_text()
+        for cmd in text.replace("\\\n", " ").splitlines():  # one shell command per line
+            if "test.pypi.org" not in cmd or "install" not in cmd:
+                continue
+            assert "--extra-index-url" not in cmd, f"{path.name}: {cmd.strip()[:120]}"
+            assert "unsafe-best-match" not in cmd, f"{path.name}: {cmd.strip()[:120]}"
+            assert "--no-deps" in cmd, f"{path.name}: TestPyPI install needs --no-deps"
