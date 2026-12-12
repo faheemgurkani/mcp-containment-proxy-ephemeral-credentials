@@ -61,14 +61,16 @@ jobs:
       - name: Install from TestPyPI and run init
         run: |
           v=${GITHUB_REF_NAME#v}
+          # Only this package comes from TestPyPI, without its dependencies: anyone can
+          # register a dependency's name there with a higher version (#154).
           for i in 1 2 3 4 5 6; do
-            uv venv -q --clear /tmp/v && uv pip install -q --python /tmp/v/bin/python \
-              --index-url https://test.pypi.org/simple/ \
-              --extra-index-url https://pypi.org/simple/ \
-              --index-strategy unsafe-best-match \
-              "mcp-containment-lab==$v" && break
+            uv venv -q --clear /tmp/v && uv pip install -q --python /tmp/v/bin/python --no-deps \
+              --index-url https://test.pypi.org/simple/ "mcp-containment-lab==$v" && break
             sleep 20
           done
+          # its dependencies, from PyPI alone, read from the installed metadata
+          /tmp/v/bin/python -c "import importlib.metadata as m; print('\n'.join(r for r in m.requires('mcp-containment-lab') or [] if 'extra ==' not in r))" > /tmp/req.txt
+          uv pip install -q --python /tmp/v/bin/python --index-url https://pypi.org/simple/ -r /tmp/req.txt
           /tmp/v/bin/mcp-contain version | grep -x "$v"
           /tmp/v/bin/mcp-blast version | grep -x "$v"
           cd /tmp && /tmp/v/bin/mcp-contain init --dir /tmp/mc && test -s /tmp/mc/policy.yaml
