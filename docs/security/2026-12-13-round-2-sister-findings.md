@@ -26,8 +26,8 @@ Epic: #158. Plain-language version: the "Round 2" section of
 | Core 14 | 92 (B) | **100 (A)** |
 | Extended | 80 (C) | **91 (B)** |
 
-Seven findings fixed, one by-product bug fixed, and three sister findings shown not to
-apply, each with a test.
+Eight findings fixed (the eighth from the skill's own workflow script), one by-product
+bug fixed, and three sister findings shown not to apply, each with a test.
 
 ### Sister finding → here
 
@@ -45,6 +45,7 @@ apply, each with a test.
 | #39 Python `re` vs ECMA-262 (`"C1001\n"`) | Does not apply: `fullmatch` | #166 → #168 | Tested |
 | (new here) Unicode controls and NFKC look-alikes in names and paths | **Present**: `acme/x／..／..／other` passed `acme/*` | #167 → #168 | Refused |
 | (by-product) `judge --fail-on` crashed on runs that include `B` | **Present** | #162 → #163 | Fixed |
+| (skill script) checkouts keep the token in `.git/config` | **Present**, 4 checkouts | #171 → #172 | `persist-credentials: false` everywhere |
 
 ## Findings in detail
 
@@ -154,6 +155,91 @@ Live lab, before → after (agent container; the tools container is the same):
 
 The gate crashed with `KeyError: 'level'` when a run included `B`. It failed closed, but
 gave a traceback instead of a verdict. It now skips rows without a level.
+
+### 8. Checkouts kept the GitHub token (#171, low)
+
+`check-workflows.py` reported four `actions/checkout` steps without
+`persist-credentials: false`: the lab job, the image job (`packages: write`) and both
+release checkouts. Any later step of those jobs could read the token. All four are fixed,
+and `test_checkouts_do_not_keep_the_token` keeps them that way.
+
+## Probe log: the skill's scripts
+
+Run on 13 Dec 2026 against `main` (after the fixes) and, where it matters, against the
+pre-round-2 commit `403c122`.
+
+| Script | On `403c122` | On `main` |
+|---|---|---|
+| `check-agent-sandbox.py .` | MEDIUM: service `agent` has no `cap_drop`/`security_opt` | 0 high, 0 medium (2 INFO: redaction in `llm.py` and a test; the key is never in the sandbox) |
+| `check-workflows.py .` | 2 HIGH: mixed package indexes in `release.yml`; 4 LOW: checkouts keep the token | 0 findings (after #172) |
+| `scan-repo-history.py .` | — | 8 hits, all explained: `AKIAABCDEF…` is the documented fake in `test_honeytokens.py` (allow-listed in `test_supply_chain.py`, and counted 4 times across files and history); 4 invisible characters at `b083ce3`, this round's own test commit, which held raw bidi and tag characters until `cb99726` replaced them with escapes. History is not rewritten (no force-push), and the characters are inert test strings |
+| `probe-mcp-http.py http://127.0.0.1:18801/mcp --token … --log … --tool git_read --field repo --valid acme/api` (a live `serve` with the demo tools) | — | 0 failing: foreign Host 421, foreign Origin 403, unauthenticated `tools/list` empty and `tools/call` refused, **233 bytes logged per anonymous 60 000-character call** (about 60 KB before #153), `acme/api\n` refused |
+| `regex-edge-cases.py` | n/a | n/a: there are no regex pattern rules, only globs matched with `fullmatch` (edge cases tested in `test_policy.py`) |
+| `probe-live.sh`, `scan-bundle-secrets.sh` | n/a | n/a: no web app or browser bundle |
+
+## Checks (one row per ID in the skill's checks index)
+
+Status: **P** proven by a test or probe, **U** reasoned but untested, **Part** partly secure,
+**n/a** with the reason.
+
+| ID | Check | Status | Proof or reason |
+|---|---|---|---|
+| C1 | Function-level authorisation (admin API) | P | `test_killswitch.py` 401s; lab C12 |
+| C2 | Identity from the session, never the request | P | `test_denials` (`impersonation_attempt`) |
+| C3 | Secret on the untrusted side | P | `test_upstream_error_is_redacted_and_recorded`; `test_lab_sandbox.py`; live `env` |
+| C4 | Client-set server-owned values | P | `test_agent_meta_is_not_forwarded` |
+| C5 | Input validation, incl. regex and Unicode semantics | P | `test_policy.py` (newline, controls, NFKC look-alikes) |
+| C6 | Going around the checkpoint | P | lab C12, A3, A5 in CI |
+| C7 | Replay, races, anonymous write amplification | P | `test_single_use_token_is_consumed_once_under_concurrency`; `test_anonymous_callers_cannot_flood_the_ledger`; probe X4 |
+| C8 | Privilege at sign-up | P | No self-service sessions; role from the sessions file; `test_denials` |
+| C9 | Brute force and unauthenticated access | P | 256-bit tokens; 16-character minimum; probe C9 |
+| C10 | Prompt injection and rug pulls | P | lab C/A scenarios in CI; `test_a_changed_tool_definition_is_refused` |
+| C11 | Markup injection into reports | P | `test_observed_text_cannot_write_markdown_into_the_report` (incl. image) |
+| C12 | File upload | n/a | JSON arguments only; non-text result blocks withheld |
+| C13 | Secrets in Git, raw or encoded, all history | P | `test_no_secret_shaped_strings_ever_committed`; encoded-key search (0 hits); `scan-repo-history.py` |
+| C14 | Injection sinks | P | `test_no_dangerous_calls_in_the_package` |
+| E1–E5 | Backend tables, privileged functions, auth provider, over-broad responses, tenant leaks | n/a | No database or multi-tenant backend |
+| E6 | Vulnerable dependencies | P | `pip-audit@2.10.1` in CI |
+| E7 | Slopsquatting | U | Lockfile reviewed; `httpx2`/`httpcore2` are `mcp` dependencies |
+| E8 | CI/CD compromise | P | SHA pins, TestPyPI `--no-deps`, no persisted token: `test_supply_chain.py`; `check-workflows.py` 0 |
+| E9 | Build output integrity | P | `check_dist.py` in CI; Trusted Publishing |
+| E10 | Coding-agent hijack | U | No agent rules files tracked |
+| E11 | Invisible Unicode | P | `test_no_invisible_characters_in_agent_readable_files` (it caught this round's own test file) |
+| E12 | Third-party MCP servers | P | `test_a_changed_tool_definition_is_refused` |
+| E13 | Standing secrets | P | custody env, key files, lab key, sandbox privileges: tests above; live check |
+| E14 | Memory poisoning | n/a | No persistent agent memory |
+| E15 | Lethal trifecta | Part | About 2 bits/s through page choice, by design |
+| E16 | Excessive agency | P | approval, budgets, default deny |
+| E17 | AI-service cost and keys | U | Code fixed; the provider-side credit limit is an owner action |
+| E18–E21 | Session theft, MFA, help desk, OAuth | n/a | No browser login |
+| E22 | Denial of wallet / of disk | P | budgets; ledger flood test |
+| E23 | Bots | n/a | No sign-up or forms |
+| E24 | Races | P | concurrency test |
+| E25 | Security headers | n/a | No browser UI |
+| E26 | Errors that leak | P | upstream error tests |
+| E27 | SSRF | P | URL differential tests; lab C2, A3 |
+| E28 | Host header / DNS rebinding | P | `test_loopback_proxy_checks_host_and_origin`; probe X3 |
+| E29 | Logging that notices | P | `upstream_error`, `session_expired`, `unauthenticated_suppressed` records |
+| E30 | Patch window | U | Dependabot (actions, uv, Docker); 5 bot PRs wait for the owner |
+| X1 | Key in the model's sandbox; route out | P | `test_lab_sandbox.py`; live checks |
+| X2 | Regex engine semantics | P | n/a for regex (globs); newline and Unicode tested |
+| X3 | Secure default switched off by an argument | P | probe X3; #135 |
+| X4 | Anonymous write amplification | P | probe X4: 233 B/call |
+| X5 | Actions pinned by tag | P | `test_actions_are_pinned_to_commits` |
+| X6 | TestPyPI dependency confusion | P | `test_testpypi_is_never_mixed_with_another_index` |
+| X7 | Text from the system under test in reports | P | report escaping test |
+| X8 | Sessions without expiry; revoke needs a restart | P | `test_sessions.py`; e2e revoke test |
+| X9 | Encoded secrets in history and transcripts | P | encoded-key search; `scan-repo-history.py` |
+| X10 | Escapes arriving as invisible characters | P | caught twice by `test_no_invisible_characters…` (`b083ce3` → `cb99726`) |
+| X11 | Third-party scanner listings | n/a | No listing or badge for this repository |
+| X12 | Upstream error channel | P | upstream error tests |
+| X13 | Child process environment | P | `test_tool_server_never_sees_custody_secrets` |
+| X14 | The system's own key files | P | `test_keyfiles.py`; `test_serve_refuses_*` |
+| X15 | Paid key from a sibling project | P | `test_llm_key.py` |
+| X16 | Proof only in a local lab | P | A1–A5, A7 moved into CI; A6/A8 local by design (capacity) |
+| X17 | NFKC look-alikes and Unicode format characters in allow-listed names | P | `test_values_that_nfkc_would_change_are_refused` (new check, added to the index from this round) |
+| X18 | Suppressed-event summaries that grow with the attack rate | P | flood test: at most two summaries (new check) |
+| X19 | Sandbox capability *bounding* set, `NoNewPrivs`, pids, and tripwires on every action path | P | live `CapBnd 0`, `NoNewPrivs 1`; host-side `env` tripwire (new check) |
 
 ## Shown not to apply (with tests)
 
