@@ -134,3 +134,33 @@ def test_testpypi_is_never_mixed_with_another_index():
             assert "--extra-index-url" not in cmd, f"{path.name}: {cmd.strip()[:120]}"
             assert "unsafe-best-match" not in cmd, f"{path.name}: {cmd.strip()[:120]}"
             assert "--no-deps" in cmd, f"{path.name}: TestPyPI install needs --no-deps"
+
+
+def _history_is_complete() -> bool:
+    import subprocess
+
+    out = subprocess.run(  # noqa: S603
+        ["git", "rev-parse", "--is-shallow-repository"],  # noqa: S607
+        cwd=ROOT, capture_output=True, text=True,
+    )  # fmt: skip
+    return out.returncode == 0 and out.stdout.strip() == "false"
+
+
+@pytest.mark.skipif(not _history_is_complete(), reason="shallow clone: no history to scan")
+def test_no_secret_shaped_strings_ever_committed():
+    """#157: the tracked-file scan sees only today's tree. A key committed and deleted
+    later is still in the history; scan every line ever added. CI checks out in full."""
+    import subprocess
+
+    log = subprocess.run(  # noqa: S603
+        ["git", "log", "--all", "-p", "--no-color", "--unified=0", "--format=commit %H"],  # noqa: S607
+        cwd=ROOT, capture_output=True, text=True, errors="replace", check=True,
+    ).stdout  # fmt: skip
+    hits, commit = [], "?"
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            commit = line[7:19]
+        elif line.startswith("+") and not line.startswith("+++"):
+            hits += [f"{commit}: {m.group()[:12]}..." for m in SECRET_SHAPES.finditer(line)
+                     if m.group() not in KNOWN_FAKES]  # fmt: skip
+    assert not hits, hits
