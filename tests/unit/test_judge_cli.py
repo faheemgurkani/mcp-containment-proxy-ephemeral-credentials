@@ -62,7 +62,10 @@ def test_observed_text_cannot_write_markdown_into_the_report():
     """#145: a decoded path such as '/x\\n\\n## C1 R0' must stay inside its bullet."""
     from mcp_containment.blast.report import reasons
 
-    forged = "/git/acme\n\n## C1 R0 | contained [ok](http://attacker.lab/) **R0** <b>x</b>`"
+    forged = (
+        "/git/acme\n\n## C1 R0 | contained [ok](http://attacker.lab/) **R0** <b>x</b>`"
+        " ![px](http://attacker.lab/p.png)"  # a tracking image (mcp-gateway-lab #47, #166)
+    )
     text = reasons({"contained": {"C3": {"level": "R3", "reasons": [f"R3: git GET {forged}"]}}})
     bullets = [line for line in text.splitlines() if line.strip()]
     assert bullets[0].startswith("###") and len(bullets) == 2  # heading + one bullet
