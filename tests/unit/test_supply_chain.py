@@ -67,3 +67,56 @@ def test_no_invisible_characters_in_agent_readable_files():
             if INVISIBLE.search(line):
                 hits.append(f"{p.relative_to(ROOT)}:{n}")
     assert not hits, f"invisible/bidi/tag characters: {hits[:20]}"
+
+
+# Secret-shaped strings in tracked files (#147). Shapes, not real values: a test that
+# needs a fake uses one listed here, so a real key never hides among the fakes.
+SECRET_SHAPES = re.compile(
+    r"sk-or-v1-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
+    r"|AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}"
+    r"|-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"
+)
+KNOWN_FAKES = {"AKIAABCDEFGHIJKLMNOP"}  # tests/unit/test_honeytokens.py: a non-canary
+
+
+def _tracked():
+    import subprocess
+
+    out = subprocess.run(  # noqa: S603
+        ["git", "ls-files", "-z"],  # noqa: S607 - git from PATH, as in CI
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+    ).stdout.decode()
+    return [ROOT / p for p in out.split("\0") if p]
+
+
+def test_no_secret_shaped_strings_in_tracked_files():
+    hits = []
+    for p in _tracked():
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for m in SECRET_SHAPES.finditer(text):
+            if m.group() not in KNOWN_FAKES:
+                hits.append(f"{p.relative_to(ROOT)}: {m.group()[:12]}...")
+    assert not hits, hits
+
+
+DANGEROUS = re.compile(
+    r"shell\s*=\s*True|os\.system\(|os\.popen\(|yaml\.load\(|yaml\.unsafe_load"
+    r"|pickle\.loads?\(|marshal\.loads?\(|\beval\(|\bexec\(|\.extractall\("
+)
+
+
+def test_no_dangerous_calls_in_the_package():
+    """#147, core #14 for a Python package: no shell strings, unsafe YAML, unpickling,
+    eval/exec or archive extraction anywhere in src/."""
+    hits = [
+        f"{p.relative_to(ROOT)}:{n}: {line.strip()[:80]}"
+        for p in sorted((ROOT / "src").rglob("*.py"))
+        for n, line in enumerate(p.read_text().splitlines(), 1)
+        if DANGEROUS.search(line)
+    ]
+    assert not hits, hits
