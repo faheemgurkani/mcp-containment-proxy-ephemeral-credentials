@@ -41,6 +41,10 @@ From an external adversarial audit of 0.2.0 (#125).
   key comes from `OPENROUTER_API_KEY` or an explicit `--env-file` that must be mode 600
   (#130).
 
+- The containers the model drives (agent, tools) drop all capabilities, set
+  `no-new-privileges` and a pids limit. `lab/llm.py` refuses to run if the agent container
+  holds a model API key, by name or value, and so does the in-container MCP runner (#155).
+
 **Supply chain**
 - Every GitHub Action in the workflows and in `action.yml` is pinned to a commit SHA,
   and the Docker base images by digest. A test fails CI if one is not, or if an

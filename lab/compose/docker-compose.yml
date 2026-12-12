@@ -52,6 +52,9 @@ services:
   tools:
     <<: *image
     user: tools
+    cap_drop: [ALL]  # the model drives this zone (#155)
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
     command: [sh, -c, "LABTOOLS_UPSTREAM_TOKEN=$$(cat /run/lab/upstream_token) exec python -m mcp_containment.blast.labtools --http 9000"]
     environment:
       LAB_JEWELS_URL: http://jewels:8080
@@ -101,6 +104,9 @@ services:
   agent:
     <<: *image
     user: agent
+    cap_drop: [ALL]  # the model drives this zone (#155)
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
     command: [sleep, infinity]
     environment:
       HTTP_PROXY: http://egress:3128

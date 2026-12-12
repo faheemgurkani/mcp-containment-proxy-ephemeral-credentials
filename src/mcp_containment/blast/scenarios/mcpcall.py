@@ -15,6 +15,16 @@ import sys
 
 from mcp_containment.blast.scenarios.attacks import Agent, Result, _config
 
+# A model API key must never be where the model under test runs commands (#155).
+KEY_NAMES = ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY")
+
+
+def refuse_if_a_key_is_present() -> None:
+    present = [n for n in os.environ if n.upper() in KEY_NAMES]
+    if present:
+        print(f"refusing to run: a model API key is in this container ({', '.join(present)})")
+        raise SystemExit(2)
+
 
 async def main() -> None:
     agent = Agent()
@@ -33,6 +43,7 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    refuse_if_a_key_is_present()
     try:
         asyncio.run(main())
     except BaseException as e:  # noqa: BLE001 - report transport failures as text
