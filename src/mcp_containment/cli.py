@@ -57,8 +57,17 @@ def upstream_environment(pairs: list[str]) -> dict[str, str] | None:
     return env
 
 
-def _read_ledger_key(path: Path) -> bytes:
-    key = bytes.fromhex(path.read_text().strip())
+def _read_ledger_key(path: Path, check_mode: bool = False, allow_shared: bool = False) -> bytes:
+    if check_mode:
+        from mcp_containment.broker.keyfiles import KeyFileError, read_private
+
+        try:
+            text = read_private(path, allow_shared=allow_shared).decode()
+        except KeyFileError as e:
+            raise typer.BadParameter(str(e)) from None
+    else:
+        text = path.read_text()
+    key = bytes.fromhex(text.strip())
     if len(key) < 32:
         raise typer.BadParameter("ledger key must be at least 32 bytes (64 hex characters)")
     return key
@@ -265,11 +274,17 @@ def serve(
     pin_ttl: float = typer.Option(
         0.0, help="Re-check the upstream's tool definitions at most every N s (0 = each call)."
     ),
+    allow_shared_key_files: bool = typer.Option(
+        False,
+        help="Accept key and token files that group/others can read (never write): for "
+        "read-only container mounts whose owner is not the proxy's user.",
+    ),
 ) -> None:
-    """Run the proxy (Streamable HTTP at /mcp)."""
+    """Run the proxy (Streamable HTTP at /mcp). Key and token files must be mode 600."""
     import uvicorn
     from mcp_lab.gateway.identity import SessionRegistry
 
+    from mcp_containment.broker.keyfiles import KeyFileError, read_token
     from mcp_containment.broker.keys import load_signing_key
     from mcp_containment.broker.revocation import RevocationList
     from mcp_containment.broker.secrets import EnvSecretStore, FileSecretStore, SecretStore
@@ -278,6 +293,24 @@ def serve(
     from mcp_containment.policy.approval import Approver, DenyAll, TerminalApprover
     from mcp_containment.policy.model import load_policy
     from mcp_containment.proxy import ProxyConfig, build_app
+
+    shared = allow_shared_key_files
+
+    def token(path: Path | None) -> str | None:
+        if path is None:
+            return None
+        try:
+            return read_token(path, allow_shared=shared)
+        except KeyFileError as e:
+            raise typer.BadParameter(str(e)) from None
+
+    try:
+        signer = load_signing_key(signing_key, check_mode=True, allow_shared=shared)
+    except KeyFileError as e:
+        raise typer.BadParameter(str(e)) from None
+    ledger_secret = _read_ledger_key(ledger_key, check_mode=True, allow_shared=shared)
+    admin_token, introspect_token = token(admin_token_file), token(introspect_token_file)
+    upstream_bearer = token(upstream_token_file)
 
     store: SecretStore | None = None
     if secrets_file is not None and secrets_env:
@@ -302,20 +335,20 @@ def serve(
     revocations = RevocationList(path=revocations_file)
     registry = HoneytokenRegistry(honeytokens) if honeytokens is not None else None
     env = upstream_environment(upstream_env)
-    ledger_obj = Ledger(ledger, _read_ledger_key(ledger_key), anchor)
+    ledger_obj = Ledger(ledger, ledger_secret, anchor)
     killswitch = KillSwitch(revocations, ledger_obj)
     cfg = ProxyConfig(
         upstream=upstream,
         policy=load_policy(policy),
         sessions=SessionRegistry.from_yaml(sessions),
         ledger=ledger_obj,
-        minter=TokenMinter(load_signing_key(signing_key), issuer, revocations),
+        minter=TokenMinter(signer, issuer, revocations),
         revocations=revocations,
         secrets=store,
         approver=chosen,
         approval_timeout_s=approval_timeout,
         upstream_env=env,
-        upstream_token=upstream_token_file.read_text().strip() if upstream_token_file else None,
+        upstream_token=upstream_bearer,
         allowed_hosts=allowed_host or None,
         heartbeat_s=heartbeat,
         pin_ttl_s=pin_ttl,
@@ -323,7 +356,7 @@ def serve(
         killswitch=killswitch,
     )
     app_main = build_app(cfg)
-    if admin_token_file is None:
+    if admin_token is None:
         uvicorn.run(app_main, host=host, port=port, log_level="warning")
         return
 
@@ -332,10 +365,10 @@ def serve(
 
     from mcp_containment.tripwire.admin import build_admin_app
 
-    token_sha = hashlib.sha256(admin_token_file.read_text().strip().encode()).hexdigest()
+    token_sha = hashlib.sha256(admin_token.encode()).hexdigest()
     introspect_sha = (
-        hashlib.sha256(introspect_token_file.read_text().strip().encode()).hexdigest()
-        if introspect_token_file is not None
+        hashlib.sha256(introspect_token.encode()).hexdigest()
+        if introspect_token is not None
         else None
     )
     admin = build_admin_app(
