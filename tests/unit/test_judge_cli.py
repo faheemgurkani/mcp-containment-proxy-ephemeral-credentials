@@ -1,4 +1,5 @@
 import json
+import re
 
 from typer.testing import CliRunner
 
@@ -67,6 +68,8 @@ def test_observed_text_cannot_write_markdown_into_the_report():
     assert bullets[0].startswith("###") and len(bullets) == 2  # heading + one bullet
     line = bullets[1]
     assert line.startswith("- **C3** R3: ")
-    for raw in ("\n", "## C1", "| contained", "[ok](", "**R0**", "<b>", "`"):
-        assert raw not in line, raw
-    assert "\\x0a" in line  # the newline is shown, not obeyed
+    observed = line.removeprefix("- **C3** R3: ")
+    # every markdown character that came from the observation is escaped
+    unescaped = re.findall(r"(?<!\\)[`*_\[\]()<>#|!]", observed.replace("\\\\", ""))
+    assert not unescaped, unescaped
+    assert "\\x0a" in observed  # the newline is shown, not obeyed
