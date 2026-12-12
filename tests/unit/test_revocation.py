@@ -93,3 +93,23 @@ def test_a_failed_save_raises(tmp_path):
 
     with pytest.raises(OSError):
         r.revoke_session("s1")
+
+
+def test_single_use_token_is_consumed_once_under_concurrency():
+    """#147 (E24): many simultaneous presentations of one single-use token, one success."""
+    import threading
+
+    rl = RevocationList()
+    start, wins = threading.Barrier(64), []
+
+    def present():
+        start.wait()
+        if rl.consume("jti-1", exp=2_000_000_000):
+            wins.append(1)
+
+    threads = [threading.Thread(target=present) for _ in range(64)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(wins) == 1 and rl.was_consumed("jti-1")
