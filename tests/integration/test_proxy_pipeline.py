@@ -322,15 +322,18 @@ async def test_anonymous_callers_cannot_flood_the_ledger(tmp_path):
         for _ in range(n):
             r = await call(proxy, "nobody-token", "x" * 60_000, path="/ws/" + "a" * 1000)
             assert r.is_error and "unauthenticated" in text(r)
-        grew = log.stat().st_size - before
-        assert grew < 64 * 1024, f"{grew} bytes for {n} anonymous calls"
-        events = [json.loads(x)["payload"] for x in log.read_text().splitlines()]
-        logged = [e for e in events if e.get("reason") == "unauthenticated"]
-        suppressed = sum(e.get("suppressed", 0) for e in events
-                         if e.get("reason") == "unauthenticated_suppressed")  # fmt: skip
-        assert logged and len(logged) + suppressed >= n - 1  # nothing drops out of the record
-        assert all(len(e["tool"]) <= 128 for e in logged)
-        assert all(e.get("tool_len") == 60_000 and e.get("tool_sha256") for e in logged)
+    # read after the proxy stopped: the last summary of suppressed calls is written then
+    grew = log.stat().st_size - before
+    assert grew < 64 * 1024, f"{grew} bytes for {n} anonymous calls"
+    events = [json.loads(x)["payload"] for x in log.read_text().splitlines()]
+    logged = [e for e in events if e.get("reason") == "unauthenticated"]
+    suppressed = sum(e.get("suppressed", 0) for e in events
+                     if e.get("reason") == "unauthenticated_suppressed")  # fmt: skip
+    assert logged and len(logged) + suppressed == n  # nothing drops out of the record
+    summaries = [e for e in events if e.get("reason") == "unauthenticated_suppressed"]
+    assert len(summaries) <= 2  # timed, not counted: a faster attack must not write more
+    assert all(len(e["tool"]) <= 128 for e in logged)
+    assert all(e.get("tool_len") == 60_000 and e.get("tool_sha256") for e in logged)
 
 
 async def test_long_tool_names_are_cut_for_sessions_too(tmp_path):
