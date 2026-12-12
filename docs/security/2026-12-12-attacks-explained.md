@@ -117,3 +117,68 @@ The technical version, with every test name, is
 Each fix sits where the agent cannot route around it: inside the doorman's own request
 handling, in its start-up checks, or in the report generator. A warning in the docs alone
 would not stop anything, so every fix also has a test that failed before it went in.
+
+## Round 2 (13 Dec 2026): what the sister project taught us
+
+The same day, an audit of our sister project found problems that could exist here too. We
+tried each one against this project. The technical version is
+[2026-12-13-round-2-sister-findings.md](2026-12-13-round-2-sister-findings.md).
+
+### 8. Strangers could fill the visitor book (🔴 → 🟢)
+- **Picture:** a visitor book at the door that anyone can write in, with no page limit.
+  Fill it, and the building has to close, because every entry must be recorded.
+- **Here:** a caller with no pass could ask for a "tool" with a 60 000-letter name, and the
+  doorman wrote all of it down, every time: about 394 GB an hour.
+- **Now:** names are cut to 128 letters, and strangers get a few lines a second, plus a
+  tally of how many more tried. Under the same attack: about 17 MB an hour.
+
+### 9. The test install could pick up a fake part (🔴 → 🟢)
+- **Picture:** checking a new car by fitting parts from a second-hand market where anyone
+  can sell a part with the right label.
+- **Here:** when we publish, a check installs the new version from the test package site,
+  where anyone can upload. It let that site supply the *other* parts too.
+- **Now:** only our own package comes from the test site; every other part comes from the
+  official one.
+
+### 10. The model's room had tools lying around (🟠 → 🟢)
+- **Picture:** the room where the hired actor rehearses holds no keys (good) and has no
+  phone line out (good), but the toolbox was left unlocked.
+- **Here:** the container where the AI model runs commands kept the standard set of system
+  privileges, and nothing would notice if the API key ever turned up inside.
+- **Now:** every privilege is removed, and two alarms stop the run if the key appears. We
+  also searched everywhere for the key, in plain and disguised forms: no copy was found.
+
+### 11. Passes never expired (🔴 → 🟢)
+- **Picture:** a visitor badge that works forever. Crossing a name off the list does
+  nothing until the guard goes home and comes back.
+- **Here:** an agent's token worked until someone edited the file *and* restarted the
+  doorman.
+- **Now:** tokens can be given a lifetime (`--ttl 8h`), and crossing one off (`revoke-token`)
+  works on the next request.
+
+### 12. Look-alike letters could hide a detour (🔴 → 🟢)
+- **Picture:** an address written with a fancy slash that the doorman reads as part of a
+  street name, but the postman's sorting machine turns into a real slash, and so a real
+  turning.
+- **Here:** `acme/x／..／..／other` (with a fullwidth slash) passed the rule "anything in
+  acme". A system that tidies up characters would read it as "go up two levels to `other`".
+  Invisible and right-to-left characters also got through.
+- **Now:** names and paths with invisible characters, or with characters that tidying-up
+  would change, are refused. Ordinary accented and non-Latin names still work.
+
+### Also checked, and already fine (now with tests)
+- Text that changes meaning in Python's pattern matcher: the doorman matches the whole
+  name, so a trailing newline never sneaks through.
+- Tracking images in the report: they are shown as plain text.
+- The attack scenarios written against our own rules now run on every change, and so does
+  a search of the whole history for leaked keys.
+
+| | Attack | Picture | Example here | Before round 2 | After round 2 |
+|---|---|---|---|---|---|
+| 8 | Flood the log | Filling the visitor book | 60 000-letter tool names, no pass | 🔴 | 🟢 |
+| 9 | Fake part at release | Second-hand parts market | A dependency from TestPyPI | 🔴 | 🟢 |
+| 10 | Model's room | Unlocked toolbox | Default privileges, no key alarm | 🟠 | 🟢 |
+| 11 | Passes that never expire | Badge that works forever | Removing a token needed a restart | 🔴 | 🟢 |
+| 12 | Look-alike characters | Fancy slash in an address | `acme/x／..／..／other` | 🔴 | 🟢 |
+| — | Pattern-matcher quirks | A misread full stop | `acme/api` + newline | 🟢 (unchecked) | 🟢 |
+| — | Tracking images | A hidden camera in the report | `![px](http://attacker.lab/...)` | 🟢 (unchecked) | 🟢 |
