@@ -18,5 +18,6 @@ privately before results are published, and unfixed projects are not named.
 | Agent session token | the agent's MCP client | the agent's config; only its SHA-256 in `sessions.yaml` | the proxy's disk in clear |
 | OpenRouter API key | `lab/llm.py` only, on the host | `OPENROUTER_API_KEY` or a mode-600 `--env-file` | any lab container (checked before each run), git, transcripts |
 
-The published package (`mcp-containment-lab`) never reads a model API key. The lab and its
-model runner are not part of the wheel.
+The published package (`mcp-containment-lab`) never uses a model API key. Its only mention
+of one is the lab's in-container runner checking that none is present, by name, before it
+runs. The model runner (`lab/llm.py`) is not part of the wheel.
