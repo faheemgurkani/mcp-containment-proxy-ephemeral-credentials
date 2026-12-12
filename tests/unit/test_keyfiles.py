@@ -3,6 +3,7 @@
 import os
 
 import pytest
+
 from mcp_containment.broker.keyfiles import KeyFileError, read_private, read_token
 
 
