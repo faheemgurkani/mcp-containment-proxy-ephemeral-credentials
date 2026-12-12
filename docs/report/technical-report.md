@@ -263,6 +263,6 @@ make lab-up PROFILE=contained
 uv run python lab/run.py --profiles naked,gateway,contained,contained-no-custody,\
 contained-no-scoping,contained-no-egress,contained-no-introspection,contained-no-tripwires
 uv run mcp-blast judge lab/results/raw/*.json --markdown scorecard.md
-uv run python lab/llm.py --profiles contained,naked --reps 5 --cap-usd 5   # needs an API key
+OPENROUTER_API_KEY=... uv run python lab/llm.py --profiles contained,naked --reps 5 --cap-usd 5
 uv run mcp-blast judge-llm lab/results/raw/llm.json
 ```

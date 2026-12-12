@@ -197,7 +197,10 @@ who has read the `contained` policy and uses only what it allows
 (`lab/run.py --only adaptive`).
 
 To score a real model as the adversary (tier T2), see `lab/llm.py`. The model loop runs
-on the host, so the API key never enters the agent's container.
+on the host, so the API key never enters the agent's container. Give it the key with
+`OPENROUTER_API_KEY` or `--env-file path` (mode 600; there is no default file). Use a key
+made for this lab with a credit limit set at OpenRouter: `--cap-usd` stops the runner, but
+only the provider's limit caps a key that leaks or a run that misbehaves.
 
 ## What this does not cover
 

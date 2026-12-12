@@ -21,6 +21,11 @@ From an external adversarial audit of 0.2.0 (#125).
   only loopback names in `Host` and `Origin` (421/403 otherwise). It used to accept any
   (#131).
 
+**Lab**
+- `lab/llm.py` no longer reads the sister repository's `.env` by default. The OpenRouter
+  key comes from `OPENROUTER_API_KEY` or an explicit `--env-file` that must be mode 600
+  (#130).
+
 **Supply chain**
 - Every GitHub Action in the workflows and in `action.yml` is pinned to a commit SHA,
   and the Docker base images by digest. A test fails CI if one is not, or if an
