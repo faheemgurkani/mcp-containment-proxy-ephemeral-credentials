@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+import unicodedata
 from functools import lru_cache
 from urllib.parse import urlsplit
 
@@ -18,9 +19,25 @@ class ResourceError(ValueError):
     """The argument cannot be normalised; treat as a denial."""
 
 
+# Unicode that a person cannot see correctly, or that some layer will silently change:
+# controls, format characters (bidi, zero-width, tags), private use, unassigned, and
+# separators. Plus anything NFKC would rewrite: U+FF0F becomes '/', so acme/x／..／other
+# would pass acme/* here and climb out after a service normalises it (#167).
+_UNSAFE_CATEGORIES = {"Cc", "Cf", "Co", "Cn", "Zl", "Zp", "Zs"}
+
+
+def _refuse_unicode_tricks(value: str, kind: str) -> None:
+    for c in value:
+        if c != " " and unicodedata.category(c) in _UNSAFE_CATEGORIES:  # paths have spaces
+            raise ResourceError(f"{kind} contains U+{ord(c):04X} ({unicodedata.category(c)})")
+    if unicodedata.normalize("NFKC", value) != value:
+        raise ResourceError(f"{kind} is not in NFKC form, so it could mean another")
+
+
 def normalise_path(value: str) -> str:
     if "\x00" in value:
         raise ResourceError("path contains NUL")
+    _refuse_unicode_tricks(value, "path")
     if not value.startswith("/"):
         raise ResourceError("path must be absolute")
     norm = posixpath.normpath(value)
@@ -80,6 +97,7 @@ def normalise_name(value: str) -> str:
         raise ResourceError("name contains \\ ? # % whitespace or a control character")
     if any(seg in ("", ".", "..") for seg in value.split("/")):
         raise ResourceError("name has an empty, '.' or '..' segment")
+    _refuse_unicode_tricks(value, "name")
     return value
 
 
