@@ -5,8 +5,9 @@ import time
 
 import pytest
 import yaml
-from mcp_containment.proxy.sessions import SessionFile, parse_ttl
 from mcp_lab.gateway.identity import hash_token
+
+from mcp_containment.proxy.sessions import SessionFile, parse_ttl
 
 NOW = 2_000_000_000.0
 
