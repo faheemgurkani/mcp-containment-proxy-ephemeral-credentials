@@ -19,7 +19,6 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Security",
 ]
-# Runtime dependencies are added milestone by milestone (see docs/PLAN.md).
 dependencies = [
     "jsonschema>=4.20",
     "mcp-gateway-lab>=0.3,<0.5",
