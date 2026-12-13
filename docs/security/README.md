@@ -17,6 +17,19 @@ expiry, Unicode in names). Counted from where round 1 ended, it went from 92 to 
 and from 80 to 91 (extended). What keeps the extended score below 95 is the residual kept
 on purpose: about 2 bits/s through the choice of allowed page.
 
+## Where the fixes shipped
+
+Every fix from both rounds is in **0.3.0** (13 Dec 2026): on
+[PyPI](https://pypi.org/project/mcp-containment-lab/0.3.0/), as
+`ghcr.io/faheemgurkani/mcp-containment-proxy:0.3.0`, and as the Action at `@v0.3.0`. 0.2.0
+and earlier have the findings above. Some fixes refuse input that 0.2.0 accepted. The
+[upgrade guide](../../CHANGELOG.md#upgrading-from-020) gives each error and its fix.
+
+Checked after release, from a clean install of the published 0.3.0:
+- `acme/x／..／..／other` and a name with U+200B are refused;
+- a 0644 `signing.pem` stops `serve` with the error the guide quotes;
+- the release's TestPyPI check, which now installs with `--no-deps`, passed on its first real run.
+
 ## How to report a vulnerability
 
 See [SECURITY.md](../../SECURITY.md): use GitHub's private vulnerability reporting, not a
