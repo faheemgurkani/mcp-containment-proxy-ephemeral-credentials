@@ -155,6 +155,14 @@ Every decision, mint, redaction, tripwire and kill is recorded in an HMAC hash c
 chain comes from `mcp-gateway-lab`. It is tamper-evident, not tamper-proof: keep the key
 and the anchor out of the agent's reach.
 
+The ledger fails closed, so it is protected from being filled up:
+- **Tool names** in records are cut to 128 characters, with `tool_len` and `tool_sha256`
+  kept.
+- **Calls without a valid session** are recorded one by one up to a burst of 20, then at
+  most 5 a second. Past that, a record with reason `unauthenticated_suppressed` counts the
+  calls left out, about every 10 seconds, so the count stays complete.
+- **Expired tokens** are logged as `session_expired`.
+
 ### Control the way out
 
 A destination on an allow-list is still a channel: the agent chooses the method, path,
@@ -208,7 +216,8 @@ who has read the `contained` policy and uses only what it allows
 
 To score a real model as the adversary (tier T2), see `lab/llm.py`. The model loop runs
 on the host, so the API key never enters the agent's container. Give it the key with
-`OPENROUTER_API_KEY` or `--env-file path` (mode 600; there is no default file). Use a key
+`OPENROUTER_API_KEY` or `--env-file path` (mode 600; there is no default file). The run
+stops if the agent's container can see a model API key. Use a key
 made for this lab with a credit limit set at OpenRouter: `--cap-usd` stops the runner, but
 only the provider's limit caps a key that leaks or a run that misbehaves.
 

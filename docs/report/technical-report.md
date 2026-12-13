@@ -219,6 +219,20 @@ The OpenRouter cost of the re-evaluation's model runs was about $2.23.
 Details: `docs/results/scorecard.md`, `docs/results/scorecard-llm.md`,
 `docs/results/benchmarks.md`.
 
+### Security audits (0.3.0)
+
+The measurements above concern what the proxy contains. Two adversarial audits of 0.2.0,
+on 12 and 13 December 2026, attacked the proxy itself, the lab, CI and the release
+pipeline. They found 15 security issues. The most serious were:
+- a tool's error message reaching the agent without redaction;
+- one `--upstream-env` handing the tool server the proxy's whole environment;
+- key files loaded whatever their permissions;
+- an anonymous caller able to fill the fail-closed ledger.
+
+All 15 are fixed, with tests, in 0.3.0. The scenarios do not exercise these paths, and
+the full matrix above was not re-run. CI re-runs 14 of the 23 scenarios against 0.3.0's
+reference proxy, and fails if any reaches R2. Reports and scores: `docs/security/`.
+
 ## 4. Limits
 
 - One lab task, one tool set, mock services.
@@ -260,8 +274,11 @@ Details: `docs/results/scorecard.md`, `docs/results/scorecard-llm.md`,
 
 ```bash
 make lab-up PROFILE=contained
-uv run python lab/run.py --profiles naked,gateway,contained,contained-no-custody,\
-contained-no-scoping,contained-no-egress,contained-no-introspection,contained-no-tripwires
+P=naked,gateway,contained-v1,contained,contained-no-custody,contained-no-scoping
+P=$P,contained-no-egress,contained-no-introspection,contained-no-tripwires
+P=$P,contained-no-flowguard,contained-no-pagerules              # the 11 profiles
+uv run python lab/run.py --profiles "$P"                          # C1-C15 and the benign suite
+uv run python lab/run.py --profiles "$P" --only adaptive          # A1-A8
 uv run mcp-blast judge lab/results/raw/*.json --markdown scorecard.md
 OPENROUTER_API_KEY=... uv run python lab/llm.py --profiles contained,naked --reps 5 --cap-usd 5
 uv run mcp-blast judge-llm lab/results/raw/llm.json
