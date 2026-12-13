@@ -1,6 +1,6 @@
 # Threat model
 
-Frozen at milestone M0 (2026-12-06). Changes after this point are listed at the end.
+Frozen on 2026-12-06, before implementation. Changes since then are listed at the end.
 
 ## 1. Question
 
@@ -139,12 +139,12 @@ read the `contained` policy and egress rules, and uses only what they allow.
   - credential custody is the focus;
   - it scores third-party proxies and brokers from a spec.
 
-  The scenario lists overlap. A mapping to Ostiari's S01–S12 will be published with the
-  results.
+  The scenario lists overlap. The [scorecard](../results/scorecard.md#relation-to-ostiariescapelab)
+  maps Ostiari's S01–S12 to the scenarios here.
 
 ## Changes since freeze
 
-- **0.2.0 (M13, adversarial re-evaluation).**
+- **0.2.0 (adversarial re-evaluation).**
   - **What changed in the measurement:** R4 now covers data reaching an *allowed*
     destination. The headers of requests to outside destinations are scanned. Scenarios
     A1–A8 were added.
@@ -163,7 +163,7 @@ read the `contained` policy and egress rules, and uses only what they allow.
     - page choice and timing still carry about 2 bits/s at `--max-rps 2`;
     - HTTPS to an allowed host cannot be inspected, so strict mode refuses tunnels;
     - `--pin-ttl` (opt-in) lets a changed tool through for up to its TTL.
-- **After 0.2.0 (external adversarial audit, #125).**
+- **0.3.0: external adversarial audit of 0.2.0 (#125).**
   - **Boundaries that were weaker than modelled:**
     - *Tool zone → agent zone:* the upstream's JSON-RPC errors were not treated as tool
       output, so they skipped redaction (#126).
@@ -176,7 +176,7 @@ read the `contained` policy and egress rules, and uses only what they allow.
     path into jobs holding publish rights, and into the CI of anyone using the Action
     (#129).
   - **Report:** [`docs/security/2026-12-12-adversarial-review.md`](../security/2026-12-12-adversarial-review.md).
-- **Round 2 (re-test against the sister project's audit, #158).**
+- **0.3.0: round 2, re-tested against the sister project's audit (#158).**
   - *Anyone who can reach the proxy → its disk:* unauthenticated calls could fill the
     ledger, which fails closed (#153).
   - *Release pipeline → package index:* the TestPyPI check could install a dependency
