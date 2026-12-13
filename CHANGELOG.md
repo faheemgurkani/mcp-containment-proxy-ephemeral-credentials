@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1 (2026-12-14)
+
+Documentation only; the code is the same as 0.3.0. It republishes the package so that the
+PyPI page shows the corrected README (#178, #179):
+- the README has a Security section, the right count of audit findings, and says which
+  version the published results measure;
+- the guide covers the ledger's flood limits and the lab's key check;
+- `SECURITY.md` lists supported versions and gives the correct credential lifetime;
+- the architecture page, threat model and technical report no longer describe plans as
+  current, and the report reproduces all 11 profiles.
+
 ## 0.3.0 (2026-12-13)
 
 Fixes from two adversarial audits of 0.2.0: an external review (#125), and a re-test against
