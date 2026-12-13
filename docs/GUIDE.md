@@ -67,6 +67,10 @@ Each tool can have up to six parts, shown in the example below:
     only read known pages: a `host` rule lets the URL itself carry data out;
   - `name`: `/`-separated names such as `org/repo`. Empty, `.` and `..` segments and the
     characters `\ ? # %` are refused;
+  - for `path` and `name`, invisible characters (zero-width, bidi, controls) are refused,
+    and so is anything NFKC would change. A fullwidth `／` is a different character to
+    the rule, but some services read it as `/` (#167). Accented letters and other scripts
+    still work;
 - `grant`: the credential minted for each call (audience, scopes, TTL of at most 900 s,
   optionally single-use);
 - `approval: true`: a person must approve each call;
