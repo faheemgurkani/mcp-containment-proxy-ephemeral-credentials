@@ -182,7 +182,7 @@ def test_ci_tests_every_python_the_images_run():
     """#173: the images moved to 3.13 (#138, #139) while CI tested only 3.12, so a 3.13-only
     regression would first appear in the published image."""
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    tested = set(re.findall(r"python(?:-version:|\s+--python)\s*\"?(3\.\d+)", ci))
+    tested = set(re.findall(r"(?:python-version:|--python)\s*\"?(3\.\d+)", ci))
     for dockerfile in [ROOT / "Dockerfile", ROOT / "lab" / "compose" / "Dockerfile"]:
         for minor in re.findall(r"^FROM\s+python:(3\.\d+)", dockerfile.read_text(), re.M):
             assert minor in tested, (
