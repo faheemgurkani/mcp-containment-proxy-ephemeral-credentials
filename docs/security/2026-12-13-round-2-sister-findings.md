@@ -6,7 +6,8 @@ Round 1 ([2026-12-12-adversarial-review.md](2026-12-12-adversarial-review.md)) a
 (`mcp-gateway-lab`) found problems that could exist here too. This round takes each of its
 findings, tries it against this repository, and fixes what carries over, test first.
 Epic: #158. Plain-language version: the "Round 2" section of
-[2026-12-12-attacks-explained.md](2026-12-12-attacks-explained.md).
+[2026-12-12-attacks-explained.md](2026-12-12-attacks-explained.md). **Every fix here shipped in 0.3.0**
+(13 Dec 2026).
 
 ## Scope and method
 
@@ -220,7 +221,7 @@ Status: **P** proven by a test or probe, **U** reasoned but untested, **Part** p
 | E27 | SSRF | P | URL differential tests; lab C2, A3 |
 | E28 | Host header / DNS rebinding | P | `test_loopback_proxy_checks_host_and_origin`; probe X3 |
 | E29 | Logging that notices | P | `upstream_error`, `session_expired`, `unauthenticated_suppressed` records |
-| E30 | Patch window | U | Dependabot (actions, uv, Docker); 5 bot PRs wait for the owner |
+| E30 | Patch window | U | Dependabot (actions, uv, Docker); the 5 bot PRs were reviewed and merged on 13 Dec, and CI tests the images' Python (#174) |
 | X1 | Key in the model's sandbox; route out | P | `test_lab_sandbox.py`; live checks |
 | X2 | Regex engine semantics | P | n/a for regex (globs); newline and Unicode tested |
 | X3 | Secure default switched off by an argument | P | probe X3; #135 |

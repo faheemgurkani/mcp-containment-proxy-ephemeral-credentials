@@ -3,7 +3,8 @@
 An outside-in and inside-out audit of the containment proxy (`mcp-contain`), the lab
 (`mcp-blast`), the CI and release pipeline, and the published GitHub Action, as they stood
 at release 0.2.0. Epic: #125. A plain-language version is in
-[2026-12-12-attacks-explained.md](2026-12-12-attacks-explained.md).
+[2026-12-12-attacks-explained.md](2026-12-12-attacks-explained.md). **Every fix here shipped in
+0.3.0** (13 Dec 2026).
 
 > **Follow-up:** [round 2](2026-12-13-round-2-sister-findings.md) re-tested this repository
 > against the sister project's audit and found what this round missed: the ledger flood,
@@ -151,7 +152,7 @@ Not applicable, with the reason checked:
 | A crash between `policy.decision` and `call.result` leaves a decision with no result | Unchanged from 0.2.0; `verify` cannot tell it from a hang | Candidate: a `call.start` event |
 | Admin listener has no Host check | Every route except `/health` needs the admin token; bound to the proxy zone | None planned |
 | The lab key sits in the host process for the whole run | Needed by any host-side client | Owner: a dedicated key with a credit limit at OpenRouter |
-| Five Dependabot PRs (#137–#141) are open | Bot PRs are merged by the owner | Owner review; note that #138/#139 move Python 3.12 → 3.13 |
+| Five Dependabot PRs (#137–#141) were open | Bot PRs are merged by the owner | **Done 13 Dec:** reviewed and merged; CI now tests Python 3.13 as well (#174) |
 
 ## Re-running this review
 
