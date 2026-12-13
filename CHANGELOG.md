@@ -1,8 +1,59 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-13)
 
-From an external adversarial audit of 0.2.0 (#125).
+Fixes from two adversarial audits of 0.2.0: an external review (#125), and a re-test against
+the findings of the sister project `mcp-gateway-lab` (#158). The reports are in
+`docs/security/`. Several fixes refuse something 0.2.0 accepted, so read the upgrade guide
+first.
+
+### Upgrading from 0.2.0
+
+Each item says what you will see and what to do. A setup that uses none of these features
+needs no change.
+
+1. **Key and token files must be private (#128).** `serve` stops with
+   `<file> is readable by group/others; chmod 600 it` (or `writable by group/others`),
+   `is not a regular file (symlinks are refused)`, or `a token must be at least 16
+   characters`. Run `chmod 600` on `signing.pem`, `ledger.key` and the admin,
+   introspection and upstream token files. Point the flags at the real files, not at
+   symlinks. Replace any token shorter than 16 characters (`mcp-contain init` makes 43).
+   For the Docker image, run it as the files' owner (`--user "$(id -u)"`). If the keys sit
+   on a read-only mount that only this container sees, you can keep them at 0644 and pass
+   `--allow-shared-key-files`. Writable by others is always refused.
+2. **stdio tool servers get a minimal environment (#127).** With any `--upstream-env`,
+   0.2.0 gave the tool server the proxy's whole environment, custody secrets included. It
+   now gets `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM` and `USER`, plus the pairs you name.
+   If your tool server read anything else from the shell (an API base URL, a proxy
+   setting, `PYTHONPATH`), pass it with `--upstream-env NAME=value`. Long-lived secrets
+   should stay in the secret store; the tool receives a per-call credential in `_meta`.
+3. **Invisible and look-alike characters in names and paths are refused (#167).** The call
+   is denied and logged with `contains U+200B (Cf)` or `is not in NFKC form, so it could
+   mean another`. This covers zero-width, bidi, control, tag and separator characters, and
+   anything NFKC would change: fullwidth forms such as `／`, ligatures such as `ﬁ`,
+   superscripts, and non-breaking spaces. Ordinary accented letters in composed form, and
+   other scripts, still work. If a legitimate repository or file name is refused, rename
+   it, or write the rule and the request with the NFKC form of the name.
+4. **A loopback bind accepts only loopback names (#131).** On `127.0.0.1`, `::1` or
+   `localhost` with no `--allowed-host`, requests whose `Host` is anything other than
+   `127.0.0.1`, `localhost` or `[::1]` get 421, and those with another `Origin` get 403.
+   If a client reaches the proxy through another name (a `/etc/hosts` alias, a
+   reverse proxy), list that name with `--allowed-host name:port`.
+5. **`sessions.yaml` is live (#156).** `serve` re-reads the file when it changes, so
+   `revoke-token` takes effect without a restart. If a change cannot be parsed, every
+   token is refused until the file parses again. Edit it with `issue-token` and
+   `revoke-token`, which replace the file atomically, or write it atomically yourself.
+   Entries without `expires_at` never expire, as before.
+6. **Ledger readers: two changes (#153).** Tool names in ledger records are cut to 128
+   characters, with `tool_len` and `tool_sha256` added. Calls refused without a session
+   are rate-limited: past a burst of 20 (then 5/s), they are counted in records with
+   reason `unauthenticated_suppressed` instead of written one by one. Code that parses
+   the ledger should expect both. `mcp-contain verify` accepts them (tested).
+7. **The lab (#130, #155).** `lab/llm.py` no longer finds an OpenRouter key on its own. Set
+   `OPENROUTER_API_KEY`, or pass `--env-file` pointing at a file with mode 600. The lab also
+   stops if the agent container can see a model API key.
+8. **Images run Python 3.13 (#138, #139).** The package still supports 3.12, and CI tests
+   both (#173).
 
 **Security fixes in `mcp-contain`**
 - **Upstream errors** are redacted and recorded. A JSON-RPC error from the tool server
@@ -64,11 +115,13 @@ From an external adversarial audit of 0.2.0 (#125).
   and the Docker base images by digest. A test fails CI if one is not, or if an
   agent-readable file holds invisible or bidirectional characters (#129).
 
-**Changed behaviour**
-- A stdio tool server that relied on inheriting variables from the shell that started
-  `serve` must now receive them with `--upstream-env KEY=VALUE`.
-- Key and token files must be mode 600 (or pass `--allow-shared-key-files`); the image
-  needs `--user "$(id -u)"` to read keys made on the host.
+**Dependencies and CI**
+- `mcp-gateway-lab` 0.3 → 0.4 (`>=0.3,<0.5`) (#141); `hypothesis` 6.170.35 (#140).
+- The proxy and lab images: `python:3.12-slim` → `3.13-slim`, pinned by digest (#138, #139).
+- `astral-sh/setup-uv` v7.6.0 → v10.4.2 in CI, the release and the published Action, pinned
+  by commit SHA (#137).
+- CI lints and tests on Python 3.13 as well as 3.12, and a test keeps CI in step with the
+  Python the images run (#173).
 
 ## 0.2.0 (2026-12-09)
 

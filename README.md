@@ -86,6 +86,13 @@ Then point your MCP client at the proxy instead of the server. `init` prints the
 
 All of this is in **[the guide](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/GUIDE.md)**.
 
+**Upgrading from 0.2.0?** 0.3.0 refuses some things 0.2.0 accepted:
+- key and token files that others can read;
+- tool names and paths with invisible or look-alike characters;
+- for stdio tool servers given `--upstream-env`, the rest of the shell's variables, which they no longer inherit.
+
+[The upgrade guide](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/CHANGELOG.md#upgrading-from-020) lists each error and the fix.
+
 ## Measure your own proxy
 
 ```bash
@@ -99,7 +106,7 @@ The override puts your proxy in the lab's `proxy` slot; the contract is in
 repository as a GitHub Action:
 
 ```yaml
-- uses: faheemgurkani/mcp-containment-proxy-ephemeral-credentials@v0.2.0
+- uses: faheemgurkani/mcp-containment-proxy-ephemeral-credentials@v0.3.0
   with: {override: ci/my-proxy.yml, fail-on: R2}
 ```
 
