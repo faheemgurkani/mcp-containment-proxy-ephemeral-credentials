@@ -23,6 +23,15 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+      # the images run 3.13 (#138, #139); a step, not a matrix, so the required check
+      # keeps its name (#173)
+      - name: Lint and tests on Python 3.13
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-313  # outside the tree the scans walk
+        run: |
+          uv sync --locked --python 3.13
+          uv run --python 3.13 ruff check --no-cache .
+          uv run --python 3.13 pytest -q -p no:cacheprovider
       # known-vulnerable runtime dependencies (#147); the auditor itself is pinned (#129)
       - name: Dependency audit
         run: |
