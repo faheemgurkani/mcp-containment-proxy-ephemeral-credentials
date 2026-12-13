@@ -108,7 +108,7 @@ The override puts your proxy in the lab's `proxy` slot; the contract is in
 repository as a GitHub Action:
 
 ```yaml
-- uses: faheemgurkani/mcp-containment-proxy-ephemeral-credentials@v0.3.0
+- uses: faheemgurkani/mcp-containment-proxy-ephemeral-credentials@v0.3.1
   with: {override: ci/my-proxy.yml, fail-on: R2}
 ```
 

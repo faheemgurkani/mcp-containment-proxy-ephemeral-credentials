@@ -19,8 +19,8 @@ authors:
 repository-code: "https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials"
 url: "https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials"
 license: MIT
-version: 0.3.0
-date-released: "2026-12-13"
+version: 0.3.1
+date-released: "2026-12-14"
 keywords:
   - model context protocol
   - MCP
