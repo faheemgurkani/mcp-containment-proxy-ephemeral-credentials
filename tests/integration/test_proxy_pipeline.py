@@ -334,6 +334,8 @@ async def test_anonymous_callers_cannot_flood_the_ledger(tmp_path):
     assert len(summaries) <= 2  # timed, not counted: a faster attack must not write more
     assert all(len(e["tool"]) <= 128 for e in logged)
     assert all(e.get("tool_len") == 60_000 and e.get("tool_sha256") for e in logged)
+    # the upgrade guide (#175) tells ledger readers `verify` accepts the new records
+    assert Ledger.verify(log, b"k" * 32, tmp_path / "head.json").ok
 
 
 async def test_long_tool_names_are_cut_for_sessions_too(tmp_path):
