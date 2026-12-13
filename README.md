@@ -34,6 +34,8 @@ and with a model that was given the policy and could read our source.
 
 Full results: [scorecard](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/scorecard.md) (23 scenarios × 11 profiles),
 [model runs](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/scorecard-llm.md), [benchmarks](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/benchmarks.md).
+These were measured on 0.2.0. 0.3.0 adds the security fixes listed under Security, below.
+On every change, CI re-runs 14 of the 23 scenarios against the reference proxy and fails at R2 or above.
 
 What broke, and is fixed in 0.2.0:
 - **An allowed host is a channel.** A host allow-list bounds where data goes, not what it
@@ -139,12 +141,19 @@ repository as a GitHub Action:
   third-party proxies; [the scorecard](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/results/scorecard.md) maps the two scenario
   sets.
 
-Security audit of 0.2.0 (12 Dec 2026): [technical](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-12-adversarial-review.md) and
-[plain-language](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-12-attacks-explained.md) reports;
-eight findings, all fixed with tests; [round 2](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-13-round-2-sister-findings.md)
-re-tested the sister project's findings here (seven more, fixed).
 Technical report: [`docs/report/technical-report.md`](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/report/technical-report.md).
 Threat model: [`docs/threat-model/THREAT_MODEL.md`](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/threat-model/THREAT_MODEL.md).
+
+## Security
+
+Two adversarial audits of 0.2.0 (12 and 13 Dec 2026) found 15 security issues and two other
+bugs. All are fixed, with tests, in **0.3.0**. Earlier versions are not supported.
+- [Index, scores and where the fixes shipped](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/README.md).
+- [Round 1, technical](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-12-adversarial-review.md) and [in plain language](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-12-attacks-explained.md).
+- [Round 2, the sister project's findings tried here](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/docs/security/2026-12-13-round-2-sister-findings.md).
+
+Report a vulnerability privately, through the repository's Security tab
+([policy](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials/blob/main/SECURITY.md)).
 
 ## License
 
