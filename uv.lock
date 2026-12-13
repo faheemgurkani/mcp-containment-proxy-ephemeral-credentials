@@ -457,7 +457,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.20" },
-    { name = "mcp-gateway-lab", specifier = ">=0.3,<0.4" },
+    { name = "mcp-gateway-lab", specifier = ">=0.3,<0.5" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
     { name = "pyyaml", specifier = ">=6" },
@@ -474,7 +474,7 @@ dev = [
 
 [[package]]
 name = "mcp-gateway-lab"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
@@ -485,9 +485,9 @@ dependencies = [
     { name = "typer" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7d/f0/6f35dc3060abeb516e053c2f8bbff055da2f3902a7eb1253ef04213c9fdf/mcp_gateway_lab-0.3.0.tar.gz", hash = "sha256:886640792054f999cc8857e7edc7b42159d0eceb52764df8941ec71d532074d0", size = 50373, upload-time = "2026-11-14T09:41:21.888Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/17/34/05ea49e62a53faf0bfe30d3de71d73caad0f54747816e06a8b152875e766/mcp_gateway_lab-0.4.0.tar.gz", hash = "sha256:81676e71dbf6b8c64c80c1d184ab7ceed8003b491df2cc74fdc85a9906753a48", size = 64761, upload-time = "2026-12-09T15:39:10.51Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3e/2f/b457c17c9004c2247be9adb672b36651d33c818441fc450bc60461674ebd/mcp_gateway_lab-0.3.0-py3-none-any.whl", hash = "sha256:4f2c67fbacda8062284528dd54d4b202fa56b37a58490b0e3ea58b46bb81b832", size = 49903, upload-time = "2026-11-14T09:41:20.428Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/24/b362971248149ef5c608c674d69dde5534896f124dffadcf11e57c933eb1/mcp_gateway_lab-0.4.0-py3-none-any.whl", hash = "sha256:8ffeaed11c4a4c5f15108b72023d1b177ec42a3a53fb9b5e0406f661243e755a", size = 58932, upload-time = "2026-12-09T15:39:09.32Z" },
 ]
 
 [[package]]
